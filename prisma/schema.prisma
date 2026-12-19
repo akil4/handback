@@ -6,3 +6,75 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  REQUESTER
+  AREA_OWNER
+  SAFETY_OFFICER
+  ADMIN
+}
+
+enum PermitType {
+  HOT_WORK
+  CONFINED_SPACE
+  WORKING_AT_HEIGHT
+  LOTO
+}
+
+enum PermitStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  CLOSED
+  CLOSED_VERIFIED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  permits Permit[]
+
+  @@map("users")
+}
+
+model Permit {
+  id                   String       @id @default(cuid())
+  permitNumber         String       @unique @map("permit_number")
+  type                 PermitType
+  status               PermitStatus @default(DRAFT)
+  title                String
+  workDescription      String       @map("work_description")
+  contractorTeam       String       @map("contractor_team")
+  // Initial flat location strings (to be normalized into Plant -> Area -> Equipment)
+  plant                String
+  area                 String
+  equipment            String
+  hazardsIdentified    String[]     @default([]) @map("hazards_identified")
+  ppeRequired          String[]     @default([]) @map("ppe_required")
+  precautionsChecklist Json         @default("[]") @map("precautions_checklist")
+  typeData             Json         @default("{}") @map("type_data")
+  plannedStart         DateTime     @map("planned_start") @db.Timestamptz(6)
+  plannedEnd           DateTime     @map("planned_end") @db.Timestamptz(6)
+  requesterId          String       @map("requester_id")
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  requester User @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+
+  @@index([requesterId])
+  @@index([status])
+  @@index([type])
+  @@index([plannedEnd])
+  @@map("permits")
+}
