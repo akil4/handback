@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import type { PlantOption } from "@/lib/assets";
 
 const DEFAULT_PRECAUTIONS = [
   "Combustibles cleared within 10 metres",
@@ -13,15 +14,20 @@ const DEFAULT_PRECAUTIONS = [
 const inputClass =
   "mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20";
 
-export function HotWorkForm() {
+export function HotWorkForm({ plants }: { plants: PlantOption[] }) {
   const router = useRouter();
 
   const [title, setTitle] = useState("");
   const [workDescription, setWorkDescription] = useState("");
   const [contractorTeam, setContractorTeam] = useState("");
-  const [plant, setPlant] = useState("");
-  const [area, setArea] = useState("");
-  const [equipment, setEquipment] = useState("");
+  const [plantId, setPlantId] = useState("");
+  const [areaId, setAreaId] = useState("");
+  const [equipmentId, setEquipmentId] = useState("");
+
+  const selectedPlant = plants.find((p) => p.id === plantId);
+  const availableAreas = selectedPlant?.areas ?? [];
+  const selectedArea = availableAreas.find((a) => a.id === areaId);
+  const availableEquipment = selectedArea?.equipment ?? [];
   const [plannedStart, setPlannedStart] = useState("");
   const [plannedEnd, setPlannedEnd] = useState("");
   const [hazardsText, setHazardsText] = useState("");
@@ -59,9 +65,7 @@ export function HotWorkForm() {
           title,
           workDescription,
           contractorTeam,
-          plant,
-          area,
-          equipment,
+          equipmentId,
           plannedStart: new Date(plannedStart).toISOString(),
           plannedEnd: new Date(plannedEnd).toISOString(),
           hazardsIdentified: hazardsText
@@ -170,15 +174,24 @@ export function HotWorkForm() {
             >
               Plant
             </label>
-            <input
+            <select
               id="hw-plant"
-              type="text"
               required
-              value={plant}
-              onChange={(e) => setPlant(e.target.value)}
-              placeholder="Chennai Plant 1"
+              value={plantId}
+              onChange={(e) => {
+                setPlantId(e.target.value);
+                setAreaId("");
+                setEquipmentId("");
+              }}
               className={inputClass}
-            />
+            >
+              <option value="">Select plant</option>
+              {plants.map((plant) => (
+                <option key={plant.id} value={plant.id}>
+                  {plant.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -188,15 +201,24 @@ export function HotWorkForm() {
             >
               Area
             </label>
-            <input
+            <select
               id="hw-area"
-              type="text"
               required
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-              placeholder="Boiler Bay"
-              className={inputClass}
-            />
+              disabled={!plantId}
+              value={areaId}
+              onChange={(e) => {
+                setAreaId(e.target.value);
+                setEquipmentId("");
+              }}
+              className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-500`}
+            >
+              <option value="">Select area</option>
+              {availableAreas.map((area) => (
+                <option key={area.id} value={area.id}>
+                  {area.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -204,17 +226,23 @@ export function HotWorkForm() {
               htmlFor="hw-equipment"
               className="block text-sm font-medium text-slate-800"
             >
-              Equipment Tag / Name
+              Equipment
             </label>
-            <input
+            <select
               id="hw-equipment"
-              type="text"
               required
-              value={equipment}
-              onChange={(e) => setEquipment(e.target.value)}
-              placeholder="BLR-PIPE-01"
-              className={inputClass}
-            />
+              disabled={!areaId}
+              value={equipmentId}
+              onChange={(e) => setEquipmentId(e.target.value)}
+              className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-500`}
+            >
+              <option value="">Select equipment</option>
+              {availableEquipment.map((eq) => (
+                <option key={eq.id} value={eq.id}>
+                  {eq.tag} — {eq.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

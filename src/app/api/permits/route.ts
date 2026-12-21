@@ -18,11 +18,13 @@ const commonFieldsSchema = z.object({
     .string()
     .trim()
     .min(2, "Enter the contractor or team performing the work."),
-  plant: z.string().trim().min(2, "Plant name is required."),
-  area: z.string().trim().min(2, "Area name is required."),
-  equipment: z.string().trim().min(2, "Equipment tag or name is required."),
-  plannedStart: z.string().datetime({ offset: true, message: "Invalid planned start time." }),
-  plannedEnd: z.string().datetime({ offset: true, message: "Invalid planned end time." }),
+  equipmentId: z.string().trim().min(1, "Select the equipment item."),
+  plannedStart: z
+    .string()
+    .datetime({ offset: true, message: "Invalid planned start time." }),
+  plannedEnd: z
+    .string()
+    .datetime({ offset: true, message: "Invalid planned end time." }),
   hazardsIdentified: z.array(z.string().trim().min(1)).default([]),
   ppeRequired: z.array(z.string().trim().min(1)).default([]),
   precautionsChecklist: z.array(checklistItemSchema).default([]),
@@ -43,7 +45,9 @@ const hotWorkTypeDataSchema = z.object({
   gasTest: z.object({
     lelPercent: z.coerce.number().finite().min(0).max(100),
     o2Percent: z.coerce.number().finite().min(0).max(100),
-    testedAt: z.string().datetime({ offset: true, message: "Invalid gas test time." }),
+    testedAt: z
+      .string()
+      .datetime({ offset: true, message: "Invalid gas test time." }),
   }),
 });
 
@@ -66,6 +70,26 @@ const confinedSpaceTypeDataSchema = z.object({
   rescuePlan: z.string().trim().min(5, "Describe the rescue plan."),
   ventilationMethod: z.string().trim().min(2, "Specify the ventilation method."),
 });
+
+const permitEquipmentSelect = {
+  id: true,
+  tag: true,
+  name: true,
+  area: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      plant: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+        },
+      },
+    },
+  },
+} as const;
 
 async function generateNextPermitNumber(): Promise<string> {
   const year = new Date().getUTCFullYear();
@@ -102,9 +126,7 @@ export async function GET() {
       status: true,
       title: true,
       contractorTeam: true,
-      plant: true,
-      area: true,
-      equipment: true,
+      equipment: { select: permitEquipmentSelect },
       plannedStart: true,
       plannedEnd: true,
       createdAt: true,
@@ -163,6 +185,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const equipmentExists = await prisma.equipment.findUnique({
+    where: { id: commonParsed.data.equipmentId },
+    select: { id: true },
+  });
+  if (!equipmentExists) {
+    return NextResponse.json(
+      { error: "Selected equipment item does not exist." },
+      { status: 400 },
+    );
+  }
+
   const rawType = body.type;
   let validatedTypeData: Record<string, unknown>;
 
@@ -214,9 +247,7 @@ export async function POST(request: NextRequest) {
       title: commonParsed.data.title,
       workDescription: commonParsed.data.workDescription,
       contractorTeam: commonParsed.data.contractorTeam,
-      plant: commonParsed.data.plant,
-      area: commonParsed.data.area,
-      equipment: commonParsed.data.equipment,
+      equipmentId: equipmentExists.id,
       hazardsIdentified: commonParsed.data.hazardsIdentified,
       ppeRequired: commonParsed.data.ppeRequired,
       precautionsChecklist: commonParsed.data.precautionsChecklist,
@@ -231,9 +262,7 @@ export async function POST(request: NextRequest) {
       type: true,
       status: true,
       title: true,
-      plant: true,
-      area: true,
-      equipment: true,
+      equipment: { select: permitEquipmentSelect },
       plannedStart: true,
       plannedEnd: true,
       typeData: true,

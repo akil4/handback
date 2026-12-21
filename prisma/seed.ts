@@ -21,6 +21,97 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
+  // 1. Plants
+  const chennai = await prisma.plant.upsert({
+    where: { name: "Chennai Plant 1" },
+    update: { code: "CHN-P1", location: "Sriperumbudur, Chennai" },
+    create: {
+      code: "CHN-P1",
+      name: "Chennai Plant 1",
+      location: "Sriperumbudur, Chennai",
+    },
+  });
+
+  const pune = await prisma.plant.upsert({
+    where: { name: "Pune Plant 2" },
+    update: { code: "PUN-P2", location: "Chakan MIDC, Pune" },
+    create: {
+      code: "PUN-P2",
+      name: "Pune Plant 2",
+      location: "Chakan MIDC, Pune",
+    },
+  });
+
+  // 2. Areas
+  const boilerBay = await prisma.area.upsert({
+    where: { plantId_name: { plantId: chennai.id, name: "Boiler Bay" } },
+    update: { code: "BLR-BAY" },
+    create: { code: "BLR-BAY", name: "Boiler Bay", plantId: chennai.id },
+  });
+
+  const tankFarm = await prisma.area.upsert({
+    where: { plantId_name: { plantId: chennai.id, name: "Tank Farm" } },
+    update: { code: "TNK-FRM" },
+    create: { code: "TNK-FRM", name: "Tank Farm", plantId: chennai.id },
+  });
+
+  const substationBay = await prisma.area.upsert({
+    where: { plantId_name: { plantId: pune.id, name: "Substation Bay" } },
+    update: { code: "SUB-BAY" },
+    create: { code: "SUB-BAY", name: "Substation Bay", plantId: pune.id },
+  });
+
+  const pressLineA = await prisma.area.upsert({
+    where: { plantId_name: { plantId: pune.id, name: "Press Line A" } },
+    update: { code: "PRS-A" },
+    create: { code: "PRS-A", name: "Press Line A", plantId: pune.id },
+  });
+
+  // 3. Equipment (6 items across 2 plants / 4 areas)
+  const equipmentDefs = [
+    {
+      tag: "BLR-PIPE-01",
+      name: "Condensate Return Pipe Rack",
+      areaId: boilerBay.id,
+    },
+    {
+      tag: "BLR-STK-02",
+      name: "Boiler Stack Inspection Platform",
+      areaId: boilerBay.id,
+    },
+    {
+      tag: "TNK-204",
+      name: "Storage Tank T-204",
+      areaId: tankFarm.id,
+    },
+    {
+      tag: "TNK-301",
+      name: "Effluent Sump Pit T-301",
+      areaId: tankFarm.id,
+    },
+    {
+      tag: "SUB-SWG-11",
+      name: "11kV Switchgear Panel 11",
+      areaId: substationBay.id,
+    },
+    {
+      tag: "PRS-CNV-04",
+      name: "Hydraulic Press Conveyor 04",
+      areaId: pressLineA.id,
+    },
+  ];
+
+  const equipmentByTag: Record<string, { id: string }> = {};
+  for (const eq of equipmentDefs) {
+    equipmentByTag[eq.tag] = await prisma.equipment.upsert({
+      where: { tag: eq.tag },
+      update: { name: eq.name, areaId: eq.areaId },
+      create: eq,
+      select: { id: true },
+    });
+  }
+
+  // 4. Users (assign Area Owner to Boiler Bay)
   const defaultPasswordHash = await bcrypt.hash("demo1234", 10);
 
   const users = [
@@ -28,30 +119,37 @@ async function main() {
       name: "Ravi Kumar",
       email: "requester@opmaint.demo",
       role: Role.REQUESTER,
+      assignedAreaId: null,
     },
     {
       name: "Meera Nair",
       email: "areaowner@opmaint.demo",
       role: Role.AREA_OWNER,
+      assignedAreaId: boilerBay.id,
     },
     {
       name: "Arjun Menon",
       email: "safety@opmaint.demo",
       role: Role.SAFETY_OFFICER,
+      assignedAreaId: null,
     },
     {
       name: "Priya Sharma",
       email: "admin@opmaint.demo",
       role: Role.ADMIN,
+      assignedAreaId: null,
     },
   ];
 
   const createdUsers: Record<string, { id: string }> = {};
-
   for (const user of users) {
     createdUsers[user.role] = await prisma.user.upsert({
       where: { email: user.email },
-      update: { name: user.name, role: user.role },
+      update: {
+        name: user.name,
+        role: user.role,
+        assignedAreaId: user.assignedAreaId,
+      },
       create: {
         ...user,
         passwordHash: defaultPasswordHash,
@@ -60,6 +158,7 @@ async function main() {
     });
   }
 
+  // 5. Starter permits
   const now = new Date();
   const inTwoHours = new Date(now.getTime() + 2 * 60 * 60 * 1000);
   const tomorrowStart = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -67,7 +166,7 @@ async function main() {
 
   await prisma.permit.upsert({
     where: { permitNumber: "PTW-2026-0001" },
-    update: {},
+    update: { equipmentId: equipmentByTag["BLR-PIPE-01"].id },
     create: {
       permitNumber: "PTW-2026-0001",
       type: PermitType.HOT_WORK,
@@ -76,9 +175,7 @@ async function main() {
       workDescription:
         "MIG welding a replacement support bracket on condensate return line.",
       contractorTeam: "Apex Mechanical Contractors",
-      plant: "Chennai Plant 1",
-      area: "Boiler Bay",
-      equipment: "BLR-PIPE-01",
+      equipmentId: equipmentByTag["BLR-PIPE-01"].id,
       hazardsIdentified: ["Open flame", "Hot sparks", "Adjacent gas line"],
       ppeRequired: ["Welding helmet", "FR coveralls", "Leather gloves"],
       precautionsChecklist: [
@@ -105,7 +202,7 @@ async function main() {
 
   await prisma.permit.upsert({
     where: { permitNumber: "PTW-2026-0002" },
-    update: {},
+    update: { equipmentId: equipmentByTag["TNK-204"].id },
     create: {
       permitNumber: "PTW-2026-0002",
       type: PermitType.CONFINED_SPACE,
@@ -114,9 +211,7 @@ async function main() {
       workDescription:
         "Scheduled ultrasonic thickness check and sludge inspection inside tank.",
       contractorTeam: "SouthTech Inspection Crew",
-      plant: "Chennai Plant 1",
-      area: "Tank Farm",
-      equipment: "TNK-204",
+      equipmentId: equipmentByTag["TNK-204"].id,
       hazardsIdentified: ["Low oxygen", "Toxic vapour", "Limited egress"],
       ppeRequired: ["Full-body harness", "Multi-gas detector", "SCBA standby"],
       precautionsChecklist: [
@@ -136,7 +231,9 @@ async function main() {
     },
   });
 
-  console.log("Seeded 4 users and 2 starter permits.");
+  console.log(
+    "Seeded 2 plants, 4 areas, 6 equipment items, 4 users, and 2 starter permits.",
+  );
 }
 
 main()

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { ConfinedSpaceForm } from "@/components/ConfinedSpaceForm";
 import { HotWorkForm } from "@/components/HotWorkForm";
+import type { PlantOption } from "@/lib/assets";
 
 type SelectedType = "HOT_WORK" | "CONFINED_SPACE";
 
-export function CreatePermitSwitcher() {
+export function CreatePermitSwitcher({ plants }: { plants: PlantOption[] }) {
   const [selected, setSelected] = useState<SelectedType>("HOT_WORK");
 
   return (
@@ -70,7 +71,11 @@ export function CreatePermitSwitcher() {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
-        {selected === "HOT_WORK" ? <HotWorkForm /> : <ConfinedSpaceForm />}
+        {selected === "HOT_WORK" ? (
+          <HotWorkForm plants={plants} />
+        ) : (
+          <ConfinedSpaceForm plants={plants} />
+        )}
       </div>
     </div>
   );

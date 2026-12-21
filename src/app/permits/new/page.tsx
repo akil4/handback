@@ -1,5 +1,19 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CreatePermitSwitcher } from "@/components/CreatePermitSwitcher";
+import { getPlantHierarchy } from "@/lib/assets";
+import { getSession } from "@/lib/auth";
+
+async function NewPermitLoader() {
+  const session = await getSession();
+  if (!session) {
+    redirect("/login?next=/permits/new");
+  }
+
+  const plants = await getPlantHierarchy();
+  return <CreatePermitSwitcher plants={plants} />;
+}
 
 export default function NewPermitPage() {
   return (
@@ -39,7 +53,15 @@ export default function NewPermitPage() {
           </p>
         </div>
 
-        <CreatePermitSwitcher />
+        <Suspense
+          fallback={
+            <div className="rounded-xl border border-slate-200 bg-white px-6 py-10 text-sm text-slate-500">
+              Loading plant equipment hierarchy...
+            </div>
+          }
+        >
+          <NewPermitLoader />
+        </Suspense>
       </main>
     </div>
   );

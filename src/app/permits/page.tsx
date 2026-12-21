@@ -49,9 +49,18 @@ async function PermitsListContent() {
       type: true,
       status: true,
       title: true,
-      plant: true,
-      area: true,
-      equipment: true,
+      equipment: {
+        select: {
+          tag: true,
+          name: true,
+          area: {
+            select: {
+              name: true,
+              plant: { select: { name: true } },
+            },
+          },
+        },
+      },
       plannedStart: true,
       plannedEnd: true,
       requester: {
@@ -114,9 +123,9 @@ async function PermitsListContent() {
                   {TYPE_LABELS[permit.type] ?? permit.type}
                 </td>
                 <td className="px-4 py-3.5 text-slate-700">
-                  <div>{permit.area}</div>
+                  <div>{permit.equipment.area.name}</div>
                   <div className="font-mono text-xs text-slate-500">
-                    {permit.plant} · {permit.equipment}
+                    {permit.equipment.area.plant.name} · {permit.equipment.tag}
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">

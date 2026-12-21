@@ -34,17 +34,66 @@ enum PermitStatus {
   CANCELLED
 }
 
-model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         Role
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+model Plant {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String   @unique
+  location  String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  areas Area[]
+
+  @@map("plants")
+}
+
+model Area {
+  id        String   @id @default(cuid())
+  code      String
+  name      String
+  plantId   String   @map("plant_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  plant     Plant       @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  equipment Equipment[]
+  owners    User[]
+
+  @@unique([plantId, code])
+  @@unique([plantId, name])
+  @@index([plantId])
+  @@map("areas")
+}
+
+model Equipment {
+  id        String   @id @default(cuid())
+  tag       String   @unique
+  name      String
+  areaId    String   @map("area_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  area    Area     @relation(fields: [areaId], references: [id], onDelete: Restrict)
   permits Permit[]
 
+  @@index([areaId])
+  @@map("equipment")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  role           Role
+  assignedAreaId String?  @map("assigned_area_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assignedArea Area?    @relation(fields: [assignedAreaId], references: [id], onDelete: SetNull)
+  permits      Permit[]
+
+  @@index([assignedAreaId])
   @@map("users")
 }
 
@@ -56,10 +105,7 @@ model Permit {
   title                String
   workDescription      String       @map("work_description")
   contractorTeam       String       @map("contractor_team")
-  // Initial flat location strings (to be normalized into Plant -> Area -> Equipment)
-  plant                String
-  area                 String
-  equipment            String
+  equipmentId          String       @map("equipment_id")
   hazardsIdentified    String[]     @default([]) @map("hazards_identified")
   ppeRequired          String[]     @default([]) @map("ppe_required")
   precautionsChecklist Json         @default("[]") @map("precautions_checklist")
@@ -70,8 +116,10 @@ model Permit {
   createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  requester User @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  requester User      @relation(fields: [requesterId], references: [id], onDelete: Restrict)
 
+  @@index([equipmentId])
   @@index([requesterId])
   @@index([status])
   @@index([type])
