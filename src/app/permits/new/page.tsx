@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { CreatePermitSwitcher } from "@/components/CreatePermitSwitcher";
+
+export default function NewPermitPage() {
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+          <Link href="/" className="flex items-center gap-3">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-amber-600 text-sm font-bold text-white">
+              PTW
+            </span>
+            <div>
+              <h1 className="text-base font-semibold tracking-tight text-slate-900">
+                Opmaint CMMS
+              </h1>
+              <p className="text-xs text-slate-500">
+                Permit to Work Safety Module
+              </p>
+            </div>
+          </Link>
+          <Link
+            href="/permits"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Back to Permits
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-6 py-10">
+        <div className="mb-8">
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Create Permit Request
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Select the hazard category and complete all mandatory controls.
+            Permits are saved as drafts before submission for approval.
+          </p>
+        </div>
+
+        <CreatePermitSwitcher />
+      </main>
+    </div>
+  );
+}
