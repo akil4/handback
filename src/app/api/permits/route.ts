@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import type { PermitType } from "@/generated/prisma/client";
 import { getSession } from "@/lib/auth";
 import {
+  parsePermitFilters,
+  queryFilteredPermits,
+} from "@/lib/permit-queries";
+import {
   commonPermitSchema,
   getPermitTypeDefinition,
   listPermitTypes,
@@ -46,7 +50,7 @@ async function generateNextPermitNumber(): Promise<string> {
   return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json(
@@ -55,25 +59,17 @@ export async function GET() {
     );
   }
 
-  const permits = await prisma.permit.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      permitNumber: true,
-      type: true,
-      status: true,
-      title: true,
-      contractorTeam: true,
-      equipment: { select: permitEquipmentSelect },
-      plannedStart: true,
-      plannedEnd: true,
-      createdAt: true,
-      requester: {
-        select: { id: true, name: true, email: true, role: true },
-      },
-    },
+  const sp = request.nextUrl.searchParams;
+  const filters = parsePermitFilters({
+    status: sp.get("status"),
+    type: sp.get("type"),
+    areaId: sp.get("areaId"),
+    from: sp.get("from"),
+    to: sp.get("to"),
+    myApprovals: sp.get("myApprovals") === "true",
   });
 
+  const permits = await queryFilteredPermits(filters, session);
   return NextResponse.json({ permits }, { status: 200 });
 }
 

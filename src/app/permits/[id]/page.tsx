@@ -1,0 +1,417 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { PermitActionPanel } from "@/components/PermitActionPanel";
+import { formatRoleLabel, getSession } from "@/lib/auth";
+import {
+  formatFieldValue,
+  getNestedValue,
+  getPermitTypeDefinition,
+  getPermitTypeLabel,
+  type ChecklistItem,
+} from "@/lib/permit-registry";
+import { prisma } from "@/lib/prisma";
+
+const STATUS_BADGES: Record<string, string> = {
+  DRAFT: "bg-slate-100 text-slate-700",
+  PENDING_APPROVAL: "bg-amber-100 text-amber-800",
+  APPROVED: "bg-sky-100 text-sky-800",
+  ACTIVE: "bg-emerald-100 text-emerald-800",
+  SUSPENDED: "bg-orange-100 text-orange-800",
+  EXPIRED: "bg-rose-100 text-rose-800",
+  CLOSED: "bg-slate-200 text-slate-700",
+  CLOSED_VERIFIED: "bg-slate-200 text-slate-800",
+  REJECTED: "bg-red-100 text-red-800",
+  CANCELLED: "bg-slate-100 text-slate-500",
+};
+
+function formatDateTime(date: Date): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+async function PermitDetailContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const session = await getSession();
+  if (!session) {
+    redirect(`/login?next=${encodeURIComponent(`/permits/${id}`)}`);
+  }
+
+  const permit = await prisma.permit.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      permitNumber: true,
+      type: true,
+      status: true,
+      title: true,
+      workDescription: true,
+      contractorTeam: true,
+      equipment: {
+        select: {
+          tag: true,
+          name: true,
+          area: {
+            select: {
+              name: true,
+              plant: { select: { name: true, location: true } },
+            },
+          },
+        },
+      },
+      hazardsIdentified: true,
+      ppeRequired: true,
+      precautionsChecklist: true,
+      typeData: true,
+      plannedStart: true,
+      plannedEnd: true,
+      activatedAt: true,
+      suspendedAt: true,
+      rejectionReason: true,
+      suspensionReason: true,
+      cancellationReason: true,
+      requester: {
+        select: { id: true, name: true, email: true, role: true },
+      },
+      approvals: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          role: true,
+          decision: true,
+          comment: true,
+          createdAt: true,
+          approver: {
+            select: { id: true, name: true, email: true },
+          },
+        },
+      },
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
+
+  if (!permit) {
+    notFound();
+  }
+
+  const typeDef = getPermitTypeDefinition(permit.type);
+  const typeData =
+    permit.typeData && typeof permit.typeData === "object"
+      ? (permit.typeData as Record<string, unknown>)
+      : {};
+  const checklist = Array.isArray(permit.precautionsChecklist)
+    ? (permit.precautionsChecklist as unknown[]).filter(
+        (entry): entry is ChecklistItem =>
+          Boolean(entry) &&
+          typeof entry === "object" &&
+          typeof (entry as ChecklistItem).item === "string" &&
+          typeof (entry as ChecklistItem).checked === "boolean",
+      )
+    : [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs font-semibold text-slate-500">
+              {permit.permitNumber}
+            </span>
+            <span
+              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                STATUS_BADGES[permit.status] ?? "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {permit.status.replaceAll("_", " ")}
+            </span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+              {getPermitTypeLabel(permit.type)}
+            </span>
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+            {permit.title}
+          </h2>
+          <p className="text-sm text-slate-600">
+            {permit.equipment.area.plant.name} → {permit.equipment.area.name} →{" "}
+            <span className="font-mono text-xs font-medium text-slate-800">
+              {permit.equipment.tag}
+            </span>{" "}
+            ({permit.equipment.name})
+          </p>
+        </div>
+
+        <div className="text-right text-xs text-slate-600">
+          <div>
+            Signed in as{" "}
+            <span className="font-semibold text-slate-900">{session.name}</span>
+          </div>
+          <div>{formatRoleLabel(session.role)}</div>
+        </div>
+      </div>
+
+      {permit.rejectionReason ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <span className="font-semibold">Rejection reason: </span>
+          {permit.rejectionReason}
+        </div>
+      ) : null}
+
+      {permit.suspensionReason ? (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">
+          <span className="font-semibold">Suspension reason: </span>
+          {permit.suspensionReason}
+        </div>
+      ) : null}
+
+      {permit.cancellationReason ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-100 p-4 text-sm text-slate-800">
+          <span className="font-semibold">Cancellation reason: </span>
+          {permit.cancellationReason}
+        </div>
+      ) : null}
+
+      <PermitActionPanel permitId={permit.id} status={permit.status} />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+            <h3 className="text-base font-semibold text-slate-900">
+              Job Details
+            </h3>
+            <p className="text-sm leading-relaxed text-slate-700">
+              {permit.workDescription}
+            </p>
+            <dl className="grid gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium text-slate-500">
+                  Requester
+                </dt>
+                <dd className="mt-0.5 font-medium text-slate-900">
+                  {permit.requester.name} ({formatRoleLabel(permit.requester.role)})
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">
+                  Contractor / Team
+                </dt>
+                <dd className="mt-0.5 text-slate-900">
+                  {permit.contractorTeam}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">
+                  Planned Start
+                </dt>
+                <dd className="mt-0.5 text-slate-900 tabular-nums">
+                  {formatDateTime(permit.plannedStart)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">
+                  Planned End
+                </dt>
+                <dd className="mt-0.5 text-slate-900 tabular-nums">
+                  {formatDateTime(permit.plannedEnd)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          {typeDef
+            ? typeDef.sections.map((section) => (
+                <section
+                  key={section.id}
+                  className="space-y-4 rounded-xl border border-slate-200 bg-white p-6"
+                >
+                  <div>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      {section.title}
+                    </h3>
+                    {section.description ? (
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {section.description}
+                      </p>
+                    ) : null}
+                  </div>
+                  <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                    {section.fields.map((field) => (
+                      <div key={field.name}>
+                        <dt className="text-xs font-medium text-slate-500">
+                          {field.label}
+                        </dt>
+                        <dd className="mt-0.5 font-medium text-slate-900 tabular-nums">
+                          {formatFieldValue(
+                            field,
+                            getNestedValue(typeData, field.name),
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))
+            : null}
+
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+            <h3 className="text-base font-semibold text-slate-900">
+              Hazards, PPE & Precautions
+            </h3>
+            <div className="grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <h4 className="text-xs font-medium text-slate-500">
+                  Hazards Identified
+                </h4>
+                <p className="mt-1 text-slate-900">
+                  {permit.hazardsIdentified.join(", ") || "None recorded"}
+                </p>
+              </div>
+              <div>
+                <h4 className="text-xs font-medium text-slate-500">
+                  PPE Required
+                </h4>
+                <p className="mt-1 text-slate-900">
+                  {permit.ppeRequired.join(", ") || "None recorded"}
+                </p>
+              </div>
+            </div>
+
+            {checklist.length > 0 ? (
+              <ul className="space-y-2 border-t border-slate-100 pt-4 text-sm">
+                {checklist.map((entry) => (
+                  <li
+                    key={entry.item}
+                    className="flex items-center gap-2.5 text-slate-800"
+                  >
+                    <span
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-xs font-bold ${
+                        entry.checked
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {entry.checked ? "✓" : "—"}
+                    </span>
+                    <span>{entry.item}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        </div>
+
+        <aside className="space-y-6">
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Approval Trail
+            </h3>
+            {permit.approvals.length === 0 ? (
+              <p className="text-xs text-slate-600">
+                No approvals or rejections recorded yet.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {permit.approvals.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {entry.approver.name}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-medium ${
+                          entry.decision === "APPROVED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {entry.decision}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-slate-500">
+                      {formatRoleLabel(entry.role)} ·{" "}
+                      <span className="tabular-nums">
+                        {formatDateTime(entry.createdAt)}
+                      </span>
+                    </div>
+                    {entry.comment ? (
+                      <p className="mt-2 text-slate-700">{entry.comment}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="space-y-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Audit Timeline
+            </h3>
+            <p className="text-xs text-slate-600">
+              Immutable field- and state-level audit logging will appear here
+              once enabled.
+            </p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+export default function PermitDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <Link href="/" className="flex items-center gap-3">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-amber-600 text-sm font-bold text-white">
+              PTW
+            </span>
+            <div>
+              <h1 className="text-base font-semibold tracking-tight text-slate-900">
+                Opmaint CMMS
+              </h1>
+              <p className="text-xs text-slate-500">
+                Permit to Work Safety Module
+              </p>
+            </div>
+          </Link>
+          <Link
+            href="/permits"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Back to Permits
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        <Suspense
+          fallback={
+            <div className="rounded-xl border border-slate-200 bg-white px-6 py-10 text-sm text-slate-500">
+              Loading permit details...
+            </div>
+          }
+        >
+          <PermitDetailContent params={params} />
+        </Suspense>
+      </main>
+    </div>
+  );
+}

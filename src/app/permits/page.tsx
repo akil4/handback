@@ -1,9 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PermitFilters } from "@/components/PermitFilters";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import {
+  getAreaFilterOptions,
+  parsePermitFilters,
+  queryFilteredPermits,
+} from "@/lib/permit-queries";
 import { getPermitTypeLabel } from "@/lib/permit-registry";
-import { prisma } from "@/lib/prisma";
 
 const STATUS_BADGES: Record<string, string> = {
   DRAFT: "bg-slate-100 text-slate-700",
@@ -29,141 +34,183 @@ function formatShortWindow(start: Date, end: Date): string {
   return `${fmt.format(start)} — ${fmt.format(end)}`;
 }
 
-async function PermitsListContent() {
+type SearchParamsInput = {
+  status?: string | string[];
+  type?: string | string[];
+  areaId?: string | string[];
+  from?: string | string[];
+  to?: string | string[];
+  myApprovals?: string | string[];
+};
+
+function firstParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0] ?? "";
+  }
+  return value ?? "";
+}
+
+async function PermitsListContent({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParamsInput>;
+}) {
   const session = await getSession();
   if (!session) {
     redirect("/login?next=/permits");
   }
 
-  const permits = await prisma.permit.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      permitNumber: true,
-      type: true,
-      status: true,
-      title: true,
-      equipment: {
-        select: {
-          tag: true,
-          name: true,
-          area: {
-            select: {
-              name: true,
-              plant: { select: { name: true } },
-            },
-          },
-        },
-      },
-      plannedStart: true,
-      plannedEnd: true,
-      requesterId: true,
-      requester: {
-        select: { name: true, role: true },
-      },
-    },
-  });
+  const sp = await searchParams;
+  const rawValues = {
+    status: firstParam(sp.status),
+    type: firstParam(sp.type),
+    areaId: firstParam(sp.areaId),
+    from: firstParam(sp.from),
+    to: firstParam(sp.to),
+    myApprovals: firstParam(sp.myApprovals) === "true",
+  };
 
-  if (permits.length === 0) {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
-        <p className="text-sm font-medium text-slate-900">No permits yet</p>
-        <p className="mt-1 text-xs text-slate-600">
-          Raise a Hot Work or Confined Space permit to get started.
-        </p>
-        <Link
-          href="/permits/new"
-          className="mt-4 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-        >
-          Create Permit
-        </Link>
-      </div>
-    );
-  }
+  const parsedFilters = parsePermitFilters(rawValues);
+  const [permits, areas] = await Promise.all([
+    queryFilteredPermits(parsedFilters, session),
+    getAreaFilterOptions(),
+  ]);
 
   return (
-    <div className="space-y-4">
-      <p className="text-xs text-slate-600">
-        Signed in as{" "}
-        <span className="font-semibold text-slate-900">{session.name}</span> (
-        {formatRoleLabel(session.role)})
-      </p>
-
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
-            <tr>
-              <th className="px-4 py-3">Permit</th>
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Location</th>
-              <th className="px-4 py-3">Window</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200">
-            {permits.map((permit) => {
-              const canEditDraft =
-                permit.status === "DRAFT" &&
-                (permit.requesterId === session.id || session.role === "ADMIN");
-              return (
-                <tr key={permit.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3.5">
-                    <div className="font-mono text-xs font-medium text-slate-500">
-                      {permit.permitNumber}
-                    </div>
-                    <div className="font-medium text-slate-900">
-                      {permit.title}
-                    </div>
-                    <div className="text-xs text-slate-600">
-                      Req: {permit.requester.name}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
-                    {getPermitTypeLabel(permit.type)}
-                  </td>
-                  <td className="px-4 py-3.5 text-slate-700">
-                    <div>{permit.equipment.area.name}</div>
-                    <div className="font-mono text-xs text-slate-500">
-                      {permit.equipment.area.plant.name} · {permit.equipment.tag}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">
-                    {formatShortWindow(permit.plannedStart, permit.plannedEnd)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        STATUS_BADGES[permit.status] ??
-                        "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {permit.status.replaceAll("_", " ")}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                    {canEditDraft ? (
-                      <Link
-                        href={`/permits/${permit.id}/edit`}
-                        className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Resume Draft
-                      </Link>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <p>
+          Signed in as{" "}
+          <span className="font-semibold text-slate-900">{session.name}</span> (
+          {formatRoleLabel(session.role)})
+        </p>
+        <p className="tabular-nums">
+          {permits.length} {permits.length === 1 ? "permit" : "permits"} found
+        </p>
       </div>
+
+      <PermitFilters areas={areas} values={rawValues} />
+
+      {permits.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
+          <p className="text-sm font-medium text-slate-900">
+            No matching permits
+          </p>
+          <p className="mt-1 text-xs text-slate-600">
+            Adjust or clear your filters, or raise a new permit request.
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <Link
+              href="/permits"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Reset Filters
+            </Link>
+            <Link
+              href="/permits/new"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              New Permit
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <tr>
+                <th className="px-4 py-3">Permit</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Location</th>
+                <th className="px-4 py-3">Window</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {permits.map((permit) => {
+                const canEditDraft =
+                  permit.status === "DRAFT" &&
+                  (permit.requesterId === session.id ||
+                    session.role === "ADMIN");
+                return (
+                  <tr key={permit.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3.5">
+                      <Link
+                        href={`/permits/${permit.id}`}
+                        className="group block"
+                      >
+                        <div className="font-mono text-xs font-medium text-slate-500">
+                          {permit.permitNumber}
+                        </div>
+                        <div className="font-medium text-slate-900 group-hover:text-amber-700 group-hover:underline">
+                          {permit.title}
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Req: {permit.requester.name}
+                        </div>
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
+                      {getPermitTypeLabel(permit.type)}
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-700">
+                      <div>{permit.equipment.area.name}</div>
+                      <div className="font-mono text-xs text-slate-500">
+                        {permit.equipment.area.plant.name} ·{" "}
+                        {permit.equipment.tag}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">
+                      {formatShortWindow(
+                        permit.plannedStart,
+                        permit.plannedEnd,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          STATUS_BADGES[permit.status] ??
+                          "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {permit.status.replaceAll("_", " ")}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <Link
+                          href={`/permits/${permit.id}`}
+                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          View
+                        </Link>
+                        {canEditDraft ? (
+                          <Link
+                            href={`/permits/${permit.id}/edit`}
+                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Edit
+                          </Link>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
 
-export default function PermitsPage() {
+export default function PermitsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParamsInput>;
+}) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -181,12 +228,20 @@ export default function PermitsPage() {
               </p>
             </div>
           </Link>
-          <Link
-            href="/permits/new"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            New Permit
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Account
+            </Link>
+            <Link
+              href="/permits/new"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              New Permit
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -196,7 +251,8 @@ export default function PermitsPage() {
             Permits
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Active and draft permits recorded in PostgreSQL.
+            Filter plant work permits by status, hazard type, area, date window,
+            or pending approvals.
           </p>
         </div>
 
@@ -207,7 +263,7 @@ export default function PermitsPage() {
             </div>
           }
         >
-          <PermitsListContent />
+          <PermitsListContent searchParams={searchParams} />
         </Suspense>
       </main>
     </div>
