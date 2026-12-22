@@ -40,6 +40,7 @@ export async function POST(request: NextRequest) {
       name: true,
       email: true,
       role: true,
+      assignedAreaId: true,
       passwordHash: true,
     },
   });
@@ -67,6 +68,7 @@ export async function POST(request: NextRequest) {
     name: user.name,
     email: user.email,
     role: user.role,
+    assignedAreaId: user.assignedAreaId,
   };
   const token = await signSessionToken(sessionUser);
 

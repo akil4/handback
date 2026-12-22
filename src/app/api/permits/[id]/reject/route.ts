@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
+import { notifyPermitEvent } from "@/lib/notifications";
+import { canRejectPermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { assertTransition } from "@/lib/state-machine";
 
 const rejectSchema = z.object({
   reason: z.string().trim().min(3, "A rejection reason is required."),
 });
-
-const APPROVER_ROLES = new Set(["AREA_OWNER", "SAFETY_OFFICER", "ADMIN"]);
 
 export async function POST(
   request: NextRequest,
@@ -19,16 +19,6 @@ export async function POST(
     return NextResponse.json(
       { error: "Authentication required." },
       { status: 401 },
-    );
-  }
-
-  if (!APPROVER_ROLES.has(session.role)) {
-    return NextResponse.json(
-      {
-        error:
-          "Only Area Owners, Safety Officers, or Admins can reject permits.",
-      },
-      { status: 403 },
     );
   }
 
@@ -53,11 +43,26 @@ export async function POST(
   const { id } = await context.params;
   const permit = await prisma.permit.findUnique({
     where: { id },
-    select: { id: true, status: true },
+    select: {
+      id: true,
+      permitNumber: true,
+      status: true,
+      requesterId: true,
+      requester: { select: { email: true } },
+      equipment: { select: { areaId: true } },
+    },
   });
 
   if (!permit) {
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
+  }
+
+  const permCheck = canRejectPermit(session, {
+    requesterId: permit.requesterId,
+    areaId: permit.equipment.areaId,
+  });
+  if (!permCheck.ok) {
+    return NextResponse.json({ error: permCheck.error }, { status: 403 });
   }
 
   const transitionCheck = assertTransition(permit.status, "REJECTED");
@@ -117,6 +122,13 @@ export async function POST(
       { status: 409 },
     );
   }
+
+  notifyPermitEvent({
+    event: "PERMIT_REJECTED",
+    permitNumber: permit.permitNumber,
+    recipients: [permit.requester.email],
+    summary: `Rejected by ${session.name}: ${parsed.data.reason}`,
+  });
 
   return NextResponse.json(outcome, { status: 200 });
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { notifyPermitEvent } from "@/lib/notifications";
+import { canResumePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { assertTransition } from "@/lib/state-machine";
 
@@ -15,19 +17,21 @@ export async function POST(
     );
   }
 
-  if (session.role !== "SAFETY_OFFICER" && session.role !== "ADMIN") {
-    return NextResponse.json(
-      {
-        error: "Only Safety Officers or Admins can resume a suspended permit.",
-      },
-      { status: 403 },
-    );
+  const permCheck = canResumePermit(session);
+  if (!permCheck.ok) {
+    return NextResponse.json({ error: permCheck.error }, { status: 403 });
   }
 
   const { id } = await context.params;
   const permit = await prisma.permit.findUnique({
     where: { id },
-    select: { id: true, status: true, plannedEnd: true },
+    select: {
+      id: true,
+      permitNumber: true,
+      status: true,
+      plannedEnd: true,
+      requester: { select: { email: true } },
+    },
   });
 
   if (!permit) {
@@ -70,6 +74,13 @@ export async function POST(
       { status: 409 },
     );
   }
+
+  notifyPermitEvent({
+    event: "PERMIT_RESUMED",
+    permitNumber: permit.permitNumber,
+    recipients: [permit.requester.email],
+    summary: `Resumed by ${session.name}. Work may continue inside valid window.`,
+  });
 
   const result = await prisma.permit.findUnique({
     where: { id: permit.id },

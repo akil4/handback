@@ -1,15 +1,21 @@
 import { cookies } from "next/headers";
+import type { NextRequest, NextResponse } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import type { Role } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+} from "@/lib/session-constants";
 
-export const SESSION_COOKIE_NAME = "ptw_session";
-export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8-hour plant shift
+export { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS };
 
 export interface SessionUser {
   id: string;
   email: string;
   name: string;
   role: Role;
+  assignedAreaId: string | null;
 }
 
 const VALID_ROLES = new Set<Role>([
@@ -32,6 +38,7 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
     email: user.email,
     name: user.name,
     role: user.role,
+    assignedAreaId: user.assignedAreaId,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
@@ -40,27 +47,53 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
     .sign(getJwtSecret());
 }
 
-export async function verifySessionToken(token: string): Promise<SessionUser> {
-  const { payload } = await jwtVerify(token, getJwtSecret(), {
-    algorithms: ["HS256"],
-  });
+export async function verifySessionToken(
+  token: string,
+): Promise<SessionUser | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    });
 
-  if (
-    typeof payload.sub !== "string" ||
-    typeof payload.email !== "string" ||
-    typeof payload.name !== "string" ||
-    typeof payload.role !== "string" ||
-    !VALID_ROLES.has(payload.role as Role)
-  ) {
-    throw new Error("Invalid session payload.");
+    if (
+      typeof payload.sub !== "string" ||
+      typeof payload.email !== "string" ||
+      typeof payload.name !== "string" ||
+      typeof payload.role !== "string" ||
+      !VALID_ROLES.has(payload.role as Role)
+    ) {
+      return null;
+    }
+
+    return {
+      id: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role as Role,
+      assignedAreaId:
+        typeof payload.assignedAreaId === "string"
+          ? payload.assignedAreaId
+          : null,
+    };
+  } catch {
+    return null;
   }
+}
 
-  return {
-    id: payload.sub,
-    email: payload.email,
-    name: payload.name,
-    role: payload.role as Role,
-  };
+export function clearSessionCookie(
+  response: NextResponse,
+  request: NextRequest,
+): void {
+  const isHttps =
+    request.headers.get("x-forwarded-proto") === "https" ||
+    request.nextUrl.protocol === "https:";
+  response.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 export async function getSession(): Promise<SessionUser | null> {
@@ -70,7 +103,28 @@ export async function getSession(): Promise<SessionUser | null> {
     return null;
   }
 
-  return verifySessionToken(token);
+  const decoded = await verifySessionToken(token);
+  if (!decoded) {
+    return null;
+  }
+
+  // Re-read authoritative role and assigned area so Admin changes take effect immediately.
+  const currentUser = await prisma.user.findUnique({
+    where: { id: decoded.id },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      assignedAreaId: true,
+    },
+  });
+
+  if (!currentUser) {
+    return null;
+  }
+
+  return currentUser;
 }
 
 export function formatRoleLabel(role: Role): string {

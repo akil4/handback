@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { PermitStatus } from "@/generated/prisma/client";
 import { getSession } from "@/lib/auth";
+import { notifyPermitEvent } from "@/lib/notifications";
+import { canApprovePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import {
   assertTransition,
@@ -14,9 +16,7 @@ const approveSchema = z.object({
   asRole: z.enum(["AREA_OWNER", "SAFETY_OFFICER"]).optional(),
 });
 
-const APPROVER_ROLES = new Set(["AREA_OWNER", "SAFETY_OFFICER", "ADMIN"]);
-
-class WorkflowConflictError extends Error {
+class WorkflowError extends Error {
   status: number;
   constructor(message: string, status = 409) {
     super(message);
@@ -33,16 +33,6 @@ export async function POST(
     return NextResponse.json(
       { error: "Authentication required." },
       { status: 401 },
-    );
-  }
-
-  if (!APPROVER_ROLES.has(session.role)) {
-    return NextResponse.json(
-      {
-        error:
-          "Only Area Owners, Safety Officers, or Admins can approve permits.",
-      },
-      { status: 403 },
     );
   }
 
@@ -77,6 +67,9 @@ export async function POST(
           id: true,
           permitNumber: true,
           status: true,
+          requesterId: true,
+          requester: { select: { email: true } },
+          equipment: { select: { areaId: true } },
           approvals: {
             select: {
               approverId: true,
@@ -88,12 +81,20 @@ export async function POST(
       });
 
       if (!permit) {
-        throw new WorkflowConflictError("Permit not found.", 404);
+        throw new WorkflowError("Permit not found.", 404);
+      }
+
+      const permCheck = canApprovePermit(session, {
+        requesterId: permit.requesterId,
+        areaId: permit.equipment.areaId,
+      });
+      if (!permCheck.ok) {
+        throw new WorkflowError(permCheck.error, 403);
       }
 
       if (permit.status !== "PENDING_APPROVAL") {
         const transitionCheck = assertTransition(permit.status, "APPROVED");
-        throw new WorkflowConflictError(
+        throw new WorkflowError(
           transitionCheck.ok
             ? `Permit is not pending approval (current: ${permit.status}).`
             : transitionCheck.error,
@@ -107,7 +108,7 @@ export async function POST(
             entry.approverId === session.id && entry.decision === "APPROVED",
         )
       ) {
-        throw new WorkflowConflictError(
+        throw new WorkflowError(
           "You have already recorded an approval for this permit. A second approver must sign off.",
           409,
         );
@@ -119,11 +120,10 @@ export async function POST(
       if (session.role === "AREA_OWNER" || session.role === "SAFETY_OFFICER") {
         recordedRole = session.role;
       } else {
-        // Admin fills one missing required approval slot (never both at once).
         const requestedRole = parsed.data.asRole;
         const candidate = requestedRole ?? currentQuorum.missingRoles[0];
         if (!candidate) {
-          throw new WorkflowConflictError(
+          throw new WorkflowError(
             "All required approvals have already been recorded.",
             409,
           );
@@ -132,7 +132,7 @@ export async function POST(
       }
 
       if (!currentQuorum.missingRoles.includes(recordedRole)) {
-        throw new WorkflowConflictError(
+        throw new WorkflowError(
           `${recordedRole} approval has already been recorded for this permit.`,
           409,
         );
@@ -167,7 +167,7 @@ export async function POST(
           data: { status: "APPROVED" },
         });
         if (updateCheck.count === 0) {
-          throw new WorkflowConflictError(
+          throw new WorkflowError(
             "Permit state changed concurrently. Refresh and try again.",
             409,
           );
@@ -176,6 +176,7 @@ export async function POST(
       }
 
       return {
+        requesterEmail: permit.requester.email,
         permit: {
           id: permit.id,
           permitNumber: permit.permitNumber,
@@ -186,9 +187,29 @@ export async function POST(
       };
     });
 
-    return NextResponse.json(outcome, { status: 200 });
+    notifyPermitEvent({
+      event: outcome.quorum.isQuorumMet
+        ? "PERMIT_APPROVED"
+        : "PERMIT_PARTIALLY_APPROVED",
+      permitNumber: outcome.permit.permitNumber,
+      recipients: outcome.quorum.isQuorumMet
+        ? [outcome.requesterEmail]
+        : outcome.quorum.missingRoles,
+      summary: outcome.quorum.isQuorumMet
+        ? `Fully approved after sign-off by ${session.name}. Ready to activate inside planned window.`
+        : `Approved by ${session.name} (${outcome.approval.role}). Waiting on: ${outcome.quorum.missingRoles.join(", ")}.`,
+    });
+
+    return NextResponse.json(
+      {
+        permit: outcome.permit,
+        approval: outcome.approval,
+        quorum: outcome.quorum,
+      },
+      { status: 200 },
+    );
   } catch (err) {
-    if (err instanceof WorkflowConflictError) {
+    if (err instanceof WorkflowError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     throw err;

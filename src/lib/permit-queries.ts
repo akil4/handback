@@ -102,7 +102,7 @@ export const permitListSelect = {
 
 export async function queryFilteredPermits(
   filters: ParsedPermitFilters,
-  session: { id: string; role: Role },
+  session: { id: string; role: Role; assignedAreaId?: string | null },
 ) {
   const andConditions: Prisma.PermitWhereInput[] = [];
 
@@ -141,15 +141,20 @@ export async function queryFilteredPermits(
     andConditions.push({ requesterId: { not: session.id } });
 
     if (session.role === "AREA_OWNER") {
-      const userRecord = await prisma.user.findUnique({
-        where: { id: session.id },
-        select: { assignedAreaId: true },
-      });
-      if (!userRecord?.assignedAreaId) {
+      const assignedAreaId =
+        session.assignedAreaId !== undefined
+          ? session.assignedAreaId
+          : (
+              await prisma.user.findUnique({
+                where: { id: session.id },
+                select: { assignedAreaId: true },
+              })
+            )?.assignedAreaId;
+      if (!assignedAreaId) {
         return [];
       }
       andConditions.push({
-        equipment: { areaId: userRecord.assignedAreaId },
+        equipment: { areaId: assignedAreaId },
       });
     }
   }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { notifyPermitEvent } from "@/lib/notifications";
+import { canActivatePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import {
   assertTransition,
@@ -24,7 +26,10 @@ export async function POST(
     where: { id },
     select: {
       id: true,
+      permitNumber: true,
       status: true,
+      requesterId: true,
+      equipment: { select: { areaId: true, area: { select: { name: true } } } },
       plannedStart: true,
       plannedEnd: true,
       approvals: {
@@ -39,6 +44,14 @@ export async function POST(
 
   if (!permit) {
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
+  }
+
+  const permCheck = canActivatePermit(session, {
+    requesterId: permit.requesterId,
+    areaId: permit.equipment.areaId,
+  });
+  if (!permCheck.ok) {
+    return NextResponse.json({ error: permCheck.error }, { status: 403 });
   }
 
   const transitionCheck = assertTransition(permit.status, "ACTIVE");
@@ -78,6 +91,13 @@ export async function POST(
       { status: 409 },
     );
   }
+
+  notifyPermitEvent({
+    event: "PERMIT_ACTIVATED",
+    permitNumber: permit.permitNumber,
+    recipients: [`Area Owner (${permit.equipment.area.name})`, "Safety Officers"],
+    summary: `Activated by ${session.name}. Work window open until ${permit.plannedEnd.toISOString()}.`,
+  });
 
   const result = await prisma.permit.findUnique({
     where: { id: permit.id },

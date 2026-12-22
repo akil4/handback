@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
+import { notifyPermitEvent } from "@/lib/notifications";
+import { canSuspendPermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { assertTransition } from "@/lib/state-machine";
 
@@ -20,11 +22,9 @@ export async function POST(
     );
   }
 
-  if (session.role !== "SAFETY_OFFICER" && session.role !== "ADMIN") {
-    return NextResponse.json(
-      { error: "Only Safety Officers or Admins can suspend an active permit." },
-      { status: 403 },
-    );
+  const permCheck = canSuspendPermit(session);
+  if (!permCheck.ok) {
+    return NextResponse.json({ error: permCheck.error }, { status: 403 });
   }
 
   let body: unknown;
@@ -50,7 +50,13 @@ export async function POST(
   const { id } = await context.params;
   const permit = await prisma.permit.findUnique({
     where: { id },
-    select: { id: true, status: true },
+    select: {
+      id: true,
+      permitNumber: true,
+      status: true,
+      requester: { select: { email: true } },
+      equipment: { select: { area: { select: { name: true } } } },
+    },
   });
 
   if (!permit) {
@@ -80,6 +86,16 @@ export async function POST(
       { status: 409 },
     );
   }
+
+  notifyPermitEvent({
+    event: "PERMIT_SUSPENDED",
+    permitNumber: permit.permitNumber,
+    recipients: [
+      permit.requester.email,
+      `Area Owner (${permit.equipment.area.name})`,
+    ],
+    summary: `Suspended immediately by ${session.name}: ${parsed.data.reason}`,
+  });
 
   const result = await prisma.permit.findUnique({
     where: { id: permit.id },
