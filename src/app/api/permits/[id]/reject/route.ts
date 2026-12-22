@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { assertTransition } from "@/lib/state-machine";
 
 const rejectSchema = z.object({
   reason: z.string().trim().min(3, "A rejection reason is required."),
@@ -23,7 +24,10 @@ export async function POST(
 
   if (!APPROVER_ROLES.has(session.role)) {
     return NextResponse.json(
-      { error: "Only Area Owners, Safety Officers, or Admins can reject permits." },
+      {
+        error:
+          "Only Area Owners, Safety Officers, or Admins can reject permits.",
+      },
       { status: 403 },
     );
   }
@@ -56,15 +60,28 @@ export async function POST(
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  if (permit.status !== "PENDING_APPROVAL") {
+  const transitionCheck = assertTransition(permit.status, "REJECTED");
+  if (!transitionCheck.ok) {
     return NextResponse.json(
-      { error: `Permit cannot be rejected from status ${permit.status}.` },
-      { status: 400 },
+      { error: transitionCheck.error },
+      { status: 409 },
     );
   }
 
-  const [approval, updated] = await prisma.$transaction([
-    prisma.permitApproval.create({
+  const outcome = await prisma.$transaction(async (tx) => {
+    const updateCheck = await tx.permit.updateMany({
+      where: { id: permit.id, status: permit.status },
+      data: {
+        status: "REJECTED",
+        rejectionReason: parsed.data.reason,
+      },
+    });
+
+    if (updateCheck.count === 0) {
+      return null;
+    }
+
+    const approval = await tx.permitApproval.create({
       data: {
         permitId: permit.id,
         approverId: session.id,
@@ -79,21 +96,27 @@ export async function POST(
         comment: true,
         createdAt: true,
       },
-    }),
-    prisma.permit.update({
+    });
+
+    const updated = await tx.permit.findUnique({
       where: { id: permit.id },
-      data: {
-        status: "REJECTED",
-        rejectionReason: parsed.data.reason,
-      },
       select: {
         id: true,
         permitNumber: true,
         status: true,
         rejectionReason: true,
       },
-    }),
-  ]);
+    });
 
-  return NextResponse.json({ permit: updated, approval }, { status: 200 });
+    return { permit: updated, approval };
+  });
+
+  if (!outcome) {
+    return NextResponse.json(
+      { error: "Permit state changed concurrently. Refresh and try again." },
+      { status: 409 },
+    );
+  }
+
+  return NextResponse.json(outcome, { status: 200 });
 }

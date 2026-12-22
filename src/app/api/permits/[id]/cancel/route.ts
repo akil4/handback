@@ -2,17 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { assertTransition } from "@/lib/state-machine";
 
 const cancelSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
-
-const TERMINAL_STATES = new Set([
-  "REJECTED",
-  "EXPIRED",
-  "CLOSED_VERIFIED",
-  "CANCELLED",
-]);
 
 export async function POST(
   request: NextRequest,
@@ -57,19 +51,31 @@ export async function POST(
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  if (TERMINAL_STATES.has(permit.status)) {
+  const transitionCheck = assertTransition(permit.status, "CANCELLED");
+  if (!transitionCheck.ok) {
     return NextResponse.json(
-      { error: `Permit in terminal status ${permit.status} cannot be cancelled.` },
-      { status: 400 },
+      { error: transitionCheck.error },
+      { status: 409 },
     );
   }
 
-  const updated = await prisma.permit.update({
-    where: { id: permit.id },
+  const updated = await prisma.permit.updateMany({
+    where: { id: permit.id, status: permit.status },
     data: {
       status: "CANCELLED",
       cancellationReason: parsed.data.reason || null,
     },
+  });
+
+  if (updated.count === 0) {
+    return NextResponse.json(
+      { error: "Permit state changed concurrently. Refresh and try again." },
+      { status: 409 },
+    );
+  }
+
+  const result = await prisma.permit.findUnique({
+    where: { id: permit.id },
     select: {
       id: true,
       permitNumber: true,
@@ -78,5 +84,5 @@ export async function POST(
     },
   });
 
-  return NextResponse.json({ permit: updated }, { status: 200 });
+  return NextResponse.json({ permit: result }, { status: 200 });
 }

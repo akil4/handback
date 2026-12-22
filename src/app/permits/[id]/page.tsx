@@ -10,6 +10,11 @@ import {
   getPermitTypeLabel,
   type ChecklistItem,
 } from "@/lib/permit-registry";
+import {
+  formatRequiredRole,
+  getApprovalQuorumStatus,
+  REQUIRED_APPROVAL_ROLES,
+} from "@/lib/state-machine";
 import { prisma } from "@/lib/prisma";
 
 const STATUS_BADGES: Record<string, string> = {
@@ -87,6 +92,7 @@ async function PermitDetailContent({
         orderBy: { createdAt: "asc" },
         select: {
           id: true,
+          approverId: true,
           role: true,
           decision: true,
           comment: true,
@@ -106,6 +112,7 @@ async function PermitDetailContent({
   }
 
   const typeDef = getPermitTypeDefinition(permit.type);
+  const quorum = getApprovalQuorumStatus(permit.approvals);
   const typeData =
     permit.typeData && typeof permit.typeData === "object"
       ? (permit.typeData as Record<string, unknown>)
@@ -312,9 +319,23 @@ async function PermitDetailContent({
 
         <aside className="space-y-6">
           <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Approval Trail
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Approval Trail
+              </h3>
+              <span className="text-xs font-medium text-slate-600 tabular-nums">
+                {quorum.approvedRoles.length}/{REQUIRED_APPROVAL_ROLES.length}
+              </span>
+            </div>
+            {permit.status === "PENDING_APPROVAL" &&
+            quorum.missingRoles.length > 0 ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Waiting for:{" "}
+                <span className="font-semibold">
+                  {quorum.missingRoles.map(formatRequiredRole).join(", ")}
+                </span>
+              </p>
+            ) : null}
             {permit.approvals.length === 0 ? (
               <p className="text-xs text-slate-600">
                 No approvals or rejections recorded yet.

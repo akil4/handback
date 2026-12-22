@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { assertTransition } from "@/lib/state-machine";
 
 export async function POST(
   _request: NextRequest,
@@ -17,25 +18,34 @@ export async function POST(
   const { id } = await context.params;
   const permit = await prisma.permit.findUnique({
     where: { id },
-    select: { id: true, status: true, requesterId: true },
+    select: { id: true, status: true },
   });
 
   if (!permit) {
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  if (permit.status !== "DRAFT") {
+  const check = assertTransition(permit.status, "PENDING_APPROVAL");
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: 409 });
+  }
+
+  const updated = await prisma.permit.updateMany({
+    where: { id: permit.id, status: permit.status },
+    data: { status: "PENDING_APPROVAL" },
+  });
+
+  if (updated.count === 0) {
     return NextResponse.json(
-      { error: `Cannot submit permit from status ${permit.status}.` },
-      { status: 400 },
+      { error: "Permit state changed concurrently. Refresh and try again." },
+      { status: 409 },
     );
   }
 
-  const updated = await prisma.permit.update({
+  const result = await prisma.permit.findUnique({
     where: { id: permit.id },
-    data: { status: "PENDING_APPROVAL" },
     select: { id: true, permitNumber: true, status: true },
   });
 
-  return NextResponse.json({ permit: updated }, { status: 200 });
+  return NextResponse.json({ permit: result }, { status: 200 });
 }

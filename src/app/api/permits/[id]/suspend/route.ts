@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { assertTransition } from "@/lib/state-machine";
 
 const suspendSchema = z.object({
   reason: z.string().trim().min(3, "Provide a reason for suspending work."),
@@ -39,7 +40,9 @@ export async function POST(
   const parsed = suspendSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Suspension reason required." },
+      {
+        error: parsed.error.issues[0]?.message ?? "Suspension reason required.",
+      },
       { status: 400 },
     );
   }
@@ -54,20 +57,32 @@ export async function POST(
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  if (permit.status !== "ACTIVE") {
+  const transitionCheck = assertTransition(permit.status, "SUSPENDED");
+  if (!transitionCheck.ok) {
     return NextResponse.json(
-      { error: `Only ACTIVE permits can be suspended (current: ${permit.status}).` },
-      { status: 400 },
+      { error: transitionCheck.error },
+      { status: 409 },
     );
   }
 
-  const updated = await prisma.permit.update({
-    where: { id: permit.id },
+  const updated = await prisma.permit.updateMany({
+    where: { id: permit.id, status: "ACTIVE" },
     data: {
       status: "SUSPENDED",
       suspendedAt: new Date(),
       suspensionReason: parsed.data.reason,
     },
+  });
+
+  if (updated.count === 0) {
+    return NextResponse.json(
+      { error: "Permit state changed concurrently. Refresh and try again." },
+      { status: 409 },
+    );
+  }
+
+  const result = await prisma.permit.findUnique({
+    where: { id: permit.id },
     select: {
       id: true,
       permitNumber: true,
@@ -77,5 +92,5 @@ export async function POST(
     },
   });
 
-  return NextResponse.json({ permit: updated }, { status: 200 });
+  return NextResponse.json({ permit: result }, { status: 200 });
 }
