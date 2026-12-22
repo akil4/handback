@@ -34,6 +34,11 @@ enum PermitStatus {
   CANCELLED
 }
 
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
 model Plant {
   id        String   @id @default(cuid())
   code      String   @unique
@@ -90,8 +95,9 @@ model User {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  assignedArea Area?    @relation(fields: [assignedAreaId], references: [id], onDelete: SetNull)
+  assignedArea Area?            @relation(fields: [assignedAreaId], references: [id], onDelete: SetNull)
   permits      Permit[]
+  approvals    PermitApproval[]
 
   @@index([assignedAreaId])
   @@map("users")
@@ -112,12 +118,18 @@ model Permit {
   typeData             Json         @default("{}") @map("type_data")
   plannedStart         DateTime     @map("planned_start") @db.Timestamptz(6)
   plannedEnd           DateTime     @map("planned_end") @db.Timestamptz(6)
+  activatedAt          DateTime?    @map("activated_at") @db.Timestamptz(6)
+  suspendedAt          DateTime?    @map("suspended_at") @db.Timestamptz(6)
+  rejectionReason      String?      @map("rejection_reason")
+  suspensionReason     String?      @map("suspension_reason")
+  cancellationReason   String?      @map("cancellation_reason")
   requesterId          String       @map("requester_id")
   createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
-  requester User      @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  equipment Equipment        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  requester User             @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  approvals PermitApproval[]
 
   @@index([equipmentId])
   @@index([requesterId])
@@ -125,4 +137,21 @@ model Permit {
   @@index([type])
   @@index([plannedEnd])
   @@map("permits")
+}
+
+model PermitApproval {
+  id         String           @id @default(cuid())
+  permitId   String           @map("permit_id")
+  approverId String           @map("approver_id")
+  role       Role
+  decision   ApprovalDecision
+  comment    String?
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  permit   Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  approver User   @relation(fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@index([permitId])
+  @@index([approverId])
+  @@map("permit_approvals")
 }

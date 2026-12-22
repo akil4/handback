@@ -43,9 +43,27 @@ const permitSelect = {
   typeData: true,
   plannedStart: true,
   plannedEnd: true,
+  activatedAt: true,
+  suspendedAt: true,
+  rejectionReason: true,
+  suspensionReason: true,
+  cancellationReason: true,
   requesterId: true,
   requester: {
     select: { id: true, name: true, email: true, role: true },
+  },
+  approvals: {
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      role: true,
+      decision: true,
+      comment: true,
+      createdAt: true,
+      approver: {
+        select: { id: true, name: true, email: true, role: true },
+      },
+    },
   },
   createdAt: true,
   updatedAt: true,
