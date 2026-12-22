@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CreatePermitSwitcher } from "@/components/CreatePermitSwitcher";
+import { DynamicPermitForm } from "@/components/DynamicPermitForm";
 import { getPlantHierarchy } from "@/lib/assets";
 import { getSession } from "@/lib/auth";
 
@@ -12,7 +12,7 @@ async function NewPermitLoader() {
   }
 
   const plants = await getPlantHierarchy();
-  return <CreatePermitSwitcher plants={plants} />;
+  return <DynamicPermitForm plants={plants} />;
 }
 
 export default function NewPermitPage() {

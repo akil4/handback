@@ -2,14 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import { getPermitTypeLabel } from "@/lib/permit-registry";
 import { prisma } from "@/lib/prisma";
-
-const TYPE_LABELS: Record<string, string> = {
-  HOT_WORK: "Hot Work",
-  CONFINED_SPACE: "Confined Space",
-  WORKING_AT_HEIGHT: "Working at Height",
-  LOTO: "Electrical / LOTO",
-};
 
 const STATUS_BADGES: Record<string, string> = {
   DRAFT: "bg-slate-100 text-slate-700",
@@ -120,7 +114,7 @@ async function PermitsListContent() {
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
-                  {TYPE_LABELS[permit.type] ?? permit.type}
+                  {getPermitTypeLabel(permit.type)}
                 </td>
                 <td className="px-4 py-3.5 text-slate-700">
                   <div>{permit.equipment.area.name}</div>
