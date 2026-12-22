@@ -7,6 +7,7 @@ import {
   buildTypeDataPayload,
   commonPermitSchema,
   createInitialTypeFormValues,
+  extractFormValuesFromTypeData,
   formatFieldValue,
   getNestedValue,
   listPermitTypes,
@@ -17,24 +18,29 @@ import {
   type PermitTypeDefinition,
 } from "@/lib/permit-registry";
 
+export interface InitialPermitDraft {
+  id: string;
+  permitNumber: string;
+  type: string;
+  title: string;
+  workDescription: string;
+  contractorTeam: string;
+  plantId: string;
+  areaId: string;
+  equipmentId: string;
+  plannedStart: string;
+  plannedEnd: string;
+  hazardsIdentified: string[];
+  ppeRequired: string[];
+  precautionsChecklist: ChecklistItem[];
+  typeData: Record<string, unknown>;
+}
+
 const STEPS = [
   { id: 0, label: "Type & Location" },
   { id: 1, label: "Safety Controls" },
   { id: 2, label: "Hazards & PPE" },
   { id: 3, label: "Review & Save" },
-] as const;
-
-const UNREGISTERED_TYPES = [
-  {
-    type: "WORKING_AT_HEIGHT",
-    label: "Working at Height",
-    description: "Scaffolds, ladders, MEWP, rope access",
-  },
-  {
-    type: "LOTO",
-    label: "Electrical / LOTO",
-    description: "Isolation points, locks, earthing",
-  },
 ] as const;
 
 const inputClass =
@@ -98,7 +104,7 @@ function DynamicField({
         ) : null}
       </label>
 
-      {field.kind === "textarea" ? (
+      {field.kind === "textarea" || field.kind === "string-list" ? (
         <textarea
           id={id}
           rows={field.rows ?? 2}
@@ -167,34 +173,59 @@ function buildChecklistFromDef(def: PermitTypeDefinition): ChecklistItem[] {
   return def.defaultPrecautions.map((item) => ({ item, checked: false }));
 }
 
-export function DynamicPermitForm({ plants }: { plants: PlantOption[] }) {
+export function DynamicPermitForm({
+  plants,
+  initialDraft,
+}: {
+  plants: PlantOption[];
+  initialDraft?: InitialPermitDraft;
+}) {
   const router = useRouter();
   const registeredTypes = useMemo(() => listPermitTypes(), []);
-  const initialDef = registeredTypes[0];
+  const initialDef =
+    (initialDraft
+      ? registeredTypes.find((def) => def.type === initialDraft.type)
+      : undefined) ?? registeredTypes[0];
 
   const [step, setStep] = useState(0);
   const [selectedType, setSelectedType] = useState(initialDef.type);
 
   // Common core fields
-  const [title, setTitle] = useState("");
-  const [workDescription, setWorkDescription] = useState("");
-  const [contractorTeam, setContractorTeam] = useState("");
-  const [plantId, setPlantId] = useState("");
-  const [areaId, setAreaId] = useState("");
-  const [equipmentId, setEquipmentId] = useState("");
-  const [plannedStart, setPlannedStart] = useState("");
-  const [plannedEnd, setPlannedEnd] = useState("");
+  const [title, setTitle] = useState(initialDraft?.title ?? "");
+  const [workDescription, setWorkDescription] = useState(
+    initialDraft?.workDescription ?? "",
+  );
+  const [contractorTeam, setContractorTeam] = useState(
+    initialDraft?.contractorTeam ?? "",
+  );
+  const [plantId, setPlantId] = useState(initialDraft?.plantId ?? "");
+  const [areaId, setAreaId] = useState(initialDraft?.areaId ?? "");
+  const [equipmentId, setEquipmentId] = useState(
+    initialDraft?.equipmentId ?? "",
+  );
+  const [plannedStart, setPlannedStart] = useState(
+    initialDraft?.plannedStart ?? "",
+  );
+  const [plannedEnd, setPlannedEnd] = useState(initialDraft?.plannedEnd ?? "");
 
   // Dynamic type-specific fields
   const [typeValues, setTypeValues] = useState<DynamicFormValues>(() =>
-    createInitialTypeFormValues(initialDef),
+    initialDraft
+      ? extractFormValuesFromTypeData(initialDef, initialDraft.typeData)
+      : createInitialTypeFormValues(initialDef),
   );
 
   // Hazards, PPE & checklist
-  const [hazardsText, setHazardsText] = useState("");
-  const [ppeText, setPpeText] = useState("");
+  const [hazardsText, setHazardsText] = useState(
+    initialDraft ? initialDraft.hazardsIdentified.join(", ") : "",
+  );
+  const [ppeText, setPpeText] = useState(
+    initialDraft ? initialDraft.ppeRequired.join(", ") : "",
+  );
   const [checklist, setChecklist] = useState<ChecklistItem[]>(() =>
-    buildChecklistFromDef(initialDef),
+    initialDraft && initialDraft.precautionsChecklist.length > 0
+      ? initialDraft.precautionsChecklist
+      : buildChecklistFromDef(initialDef),
   );
   const [customPrecaution, setCustomPrecaution] = useState("");
 
@@ -213,7 +244,7 @@ export function DynamicPermitForm({ plants }: { plants: PlantOption[] }) {
   );
 
   function handleSelectType(nextDef: PermitTypeDefinition) {
-    if (nextDef.type === selectedType) {
+    if (initialDraft || nextDef.type === selectedType) {
       return;
     }
     setSelectedType(nextDef.type);
@@ -298,8 +329,13 @@ export function DynamicPermitForm({ plants }: { plants: PlantOption[] }) {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch("/api/permits", {
-        method: "POST",
+      const endpoint = initialDraft
+        ? `/api/permits/${initialDraft.id}`
+        : "/api/permits";
+      const method = initialDraft ? "PATCH" : "POST";
+
+      const response = await fetch(endpoint, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: activeDef.type,
@@ -373,21 +409,35 @@ export function DynamicPermitForm({ plants }: { plants: PlantOption[] }) {
         {step === 0 ? (
           <div className="space-y-8">
             <section className="space-y-3">
-              <h3 className="text-base font-semibold text-slate-900">
-                Permit Type
-              </h3>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-base font-semibold text-slate-900">
+                  Permit Type
+                </h3>
+                {initialDraft ? (
+                  <span className="text-xs text-slate-600">
+                    Locked for draft{" "}
+                    <span className="font-mono font-medium">
+                      {initialDraft.permitNumber}
+                    </span>
+                  </span>
+                ) : null}
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {registeredTypes.map((def) => {
                   const isSelected = def.type === activeDef.type;
+                  const isLockedOut = Boolean(initialDraft) && !isSelected;
                   return (
                     <button
                       key={def.type}
                       type="button"
+                      disabled={isLockedOut}
                       onClick={() => handleSelectType(def)}
                       className={`rounded-xl border px-4 py-3.5 text-left transition ${
                         isSelected
                           ? "border-amber-600 bg-amber-50 text-slate-900"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                          : isLockedOut
+                            ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-60"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       <span className="block text-sm font-semibold">
@@ -399,21 +449,6 @@ export function DynamicPermitForm({ plants }: { plants: PlantOption[] }) {
                     </button>
                   );
                 })}
-
-                {UNREGISTERED_TYPES.map((item) => (
-                  <div
-                    key={item.type}
-                    aria-disabled="true"
-                    className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3.5 text-left opacity-70"
-                  >
-                    <span className="block text-sm font-semibold text-slate-500">
-                      {item.label}
-                    </span>
-                    <span className="mt-1 block text-xs text-slate-500">
-                      Coming soon
-                    </span>
-                  </div>
-                ))}
               </div>
             </section>
 
@@ -922,7 +957,11 @@ export function DynamicPermitForm({ plants }: { plants: PlantOption[] }) {
               disabled={isSubmitting}
               className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isSubmitting ? "Saving draft..." : `Save ${activeDef.shortLabel} Draft`}
+              {isSubmitting
+                ? "Saving draft..."
+                : initialDraft
+                  ? "Update Draft"
+                  : `Save ${activeDef.shortLabel} Draft`}
             </button>
           )}
         </div>

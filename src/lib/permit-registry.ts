@@ -374,9 +374,214 @@ export const confinedSpaceDefinition: PermitTypeDefinition = {
   }),
 };
 
+export const workingAtHeightDefinition: PermitTypeDefinition = {
+  type: "WORKING_AT_HEIGHT",
+  label: "Working at Height",
+  shortLabel: "Work at Height",
+  description: "Tasks performed at elevation using scaffolds, ladders, MEWP, or rope access.",
+  riskTag: "Fall Hazard",
+  defaultHazards: [
+    "Fall from elevation",
+    "Falling objects",
+    "Unstable work platform",
+  ],
+  defaultPpe: [
+    "Full-body harness",
+    "Double-lanyard with shock absorber",
+    "Chin-strap safety helmet",
+  ],
+  defaultPrecautions: [
+    "Lower work zone barricaded and warning signs posted",
+    "Anchor point load-rated and visually inspected",
+    "Scaffolding tagged green and guardrails intact",
+    "Tools tethered to prevent dropped objects",
+  ],
+  sections: [
+    {
+      id: "height-controls",
+      title: "Elevation & Access Controls",
+      description: "Work height, access equipment, fall arrest, and drop-zone protection.",
+      fields: [
+        {
+          name: "heightM",
+          label: "Working Height",
+          kind: "number",
+          required: true,
+          unit: "m",
+          min: 0.5,
+          max: 200,
+          step: 0.5,
+          placeholder: "6.5",
+        },
+        {
+          name: "accessMethod",
+          label: "Access Method",
+          kind: "select",
+          required: true,
+          defaultValue: "scaffold",
+          options: [
+            { value: "scaffold", label: "Scaffold" },
+            { value: "ladder", label: "Ladder" },
+            { value: "mewp", label: "MEWP (Aerial Lift)" },
+            { value: "rope", label: "Rope Access" },
+          ],
+        },
+        {
+          name: "fallArrestEquipment",
+          label: "Fall Arrest Equipment",
+          kind: "textarea",
+          required: true,
+          rows: 2,
+          colSpan: 2,
+          placeholder: "EN 361 full-body harness with twin energy-absorbing lanyard",
+        },
+        {
+          name: "anchorPointChecked",
+          label: "Anchor point inspected and certified for fall arrest",
+          kind: "boolean",
+          defaultValue: false,
+        },
+        {
+          name: "barricadingBelow",
+          label: "Barricading and drop-zone signage placed below",
+          kind: "boolean",
+          defaultValue: false,
+        },
+      ],
+    },
+  ],
+  schema: z.object({
+    heightM: z.coerce
+      .number()
+      .finite()
+      .min(0.5, "Height must be at least 0.5 metres.")
+      .max(200, "Height must be realistic (<= 200m)."),
+    accessMethod: z.enum(["scaffold", "ladder", "mewp", "rope"]),
+    fallArrestEquipment: z
+      .string()
+      .trim()
+      .min(3, "Specify the fall arrest equipment."),
+    anchorPointChecked: z.boolean(),
+    barricadingBelow: z.boolean(),
+  }),
+};
+
+export const lotoDefinition: PermitTypeDefinition = {
+  type: "LOTO",
+  label: "Electrical / Isolation (LOTO)",
+  shortLabel: "Electrical / LOTO",
+  description: "Lockout/Tagout isolation, earthing, and zero-energy verification.",
+  riskTag: "Arc Flash / Shock",
+  defaultHazards: [
+    "High voltage shock",
+    "Arc flash",
+    "Unexpected re-energization",
+  ],
+  defaultPpe: [
+    "Insulated electrical gloves",
+    "Arc-flash face shield",
+    "Dielectric safety boots",
+  ],
+  defaultPrecautions: [
+    "Upstream breaker racked out and locked",
+    "Danger tags affixed at every isolation point",
+    "Zero-energy state verified with calibrated tester",
+    "Temporary protective earthing applied where required",
+  ],
+  sections: [
+    {
+      id: "loto-controls",
+      title: "Isolation & Zero-Energy Verification",
+      description: "Equipment identity, isolation points, locks, tags, and dead-test sign-off.",
+      fields: [
+        {
+          name: "equipmentTag",
+          label: "Equipment Tag",
+          kind: "text",
+          required: true,
+          placeholder: "SUB-SWG-11",
+        },
+        {
+          name: "voltageLevel",
+          label: "Voltage Level",
+          kind: "select",
+          required: true,
+          defaultValue: "415V AC (LV)",
+          options: [
+            { value: "230V AC (LV)", label: "230V AC (LV)" },
+            { value: "415V AC (LV)", label: "415V AC (LV)" },
+            { value: "3.3kV (MV)", label: "3.3kV (MV)" },
+            { value: "11kV (HV)", label: "11kV (HV)" },
+            { value: "33kV (HV)", label: "33kV (HV)" },
+            { value: "DC Control", label: "DC Control" },
+          ],
+        },
+        {
+          name: "isolationPoints",
+          label: "Isolation Points List",
+          kind: "string-list",
+          required: true,
+          colSpan: 2,
+          placeholder: "MCC-2 Feeder B1, Local Isolator S11, Control Fuse F4",
+          helpText: "Separate each isolation point with a comma or new line.",
+        },
+        {
+          name: "lockNumbers",
+          label: "Lock Numbers",
+          kind: "string-list",
+          required: true,
+          placeholder: "LOTO-101, LOTO-102",
+          helpText: "Separate lock IDs with commas or new lines.",
+        },
+        {
+          name: "tagNumbers",
+          label: "Tag Numbers",
+          kind: "string-list",
+          required: true,
+          placeholder: "TAG-401, TAG-402",
+          helpText: "Separate danger tag IDs with commas or new lines.",
+        },
+        {
+          name: "testedDeadBy",
+          label: "Tested Dead By",
+          kind: "text",
+          required: true,
+          placeholder: "Authorized Electrical Engineer name",
+        },
+        {
+          name: "earthingApplied",
+          label: "Temporary protective earthing applied",
+          kind: "boolean",
+          defaultValue: false,
+        },
+      ],
+    },
+  ],
+  schema: z.object({
+    equipmentTag: z.string().trim().min(2, "Equipment tag is required."),
+    voltageLevel: z.string().trim().min(2, "Voltage level is required."),
+    isolationPoints: z
+      .array(z.string().trim().min(1))
+      .min(1, "List at least one isolation point."),
+    lockNumbers: z
+      .array(z.string().trim().min(1))
+      .min(1, "Enter at least one lock number."),
+    tagNumbers: z
+      .array(z.string().trim().min(1))
+      .min(1, "Enter at least one tag number."),
+    earthingApplied: z.boolean(),
+    testedDeadBy: z
+      .string()
+      .trim()
+      .min(2, "Specify who verified the circuit dead."),
+  }),
+};
+
 export const PERMIT_TYPE_REGISTRY: PermitTypeRegistry = createPermitRegistry([
   hotWorkDefinition,
   confinedSpaceDefinition,
+  workingAtHeightDefinition,
+  lotoDefinition,
 ]);
 
 export function getPermitTypeDefinition(
@@ -421,6 +626,40 @@ export function createInitialTypeFormValues(
       } else {
         values[field.name] =
           typeof field.defaultValue === "string" ? field.defaultValue : "";
+      }
+    }
+  }
+  return values;
+}
+
+export function isoToDateTimeLocal(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+  const offset = parsed.getTimezoneOffset() * 60000;
+  return new Date(parsed.getTime() - offset).toISOString().slice(0, 16);
+}
+
+export function extractFormValuesFromTypeData(
+  definition: PermitTypeDefinition,
+  typeData: Record<string, unknown>,
+): DynamicFormValues {
+  const values = createInitialTypeFormValues(definition);
+  for (const section of definition.sections) {
+    for (const field of section.fields) {
+      const raw = getNestedValue(typeData, field.name);
+      if (raw === undefined || raw === null) {
+        continue;
+      }
+      if (field.kind === "boolean") {
+        values[field.name] = Boolean(raw);
+      } else if (field.kind === "string-list") {
+        values[field.name] = Array.isArray(raw) ? raw.join(", ") : String(raw);
+      } else if (field.kind === "datetime" && typeof raw === "string") {
+        values[field.name] = isoToDateTimeLocal(raw);
+      } else {
+        values[field.name] = String(raw);
       }
     }
   }

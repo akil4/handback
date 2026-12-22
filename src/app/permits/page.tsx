@@ -57,6 +57,7 @@ async function PermitsListContent() {
       },
       plannedStart: true,
       plannedEnd: true,
+      requesterId: true,
       requester: {
         select: { name: true, role: true },
       },
@@ -97,46 +98,64 @@ async function PermitsListContent() {
               <th className="px-4 py-3">Location</th>
               <th className="px-4 py-3">Window</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {permits.map((permit) => (
-              <tr key={permit.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3.5">
-                  <div className="font-mono text-xs font-medium text-slate-500">
-                    {permit.permitNumber}
-                  </div>
-                  <div className="font-medium text-slate-900">
-                    {permit.title}
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    Req: {permit.requester.name}
-                  </div>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
-                  {getPermitTypeLabel(permit.type)}
-                </td>
-                <td className="px-4 py-3.5 text-slate-700">
-                  <div>{permit.equipment.area.name}</div>
-                  <div className="font-mono text-xs text-slate-500">
-                    {permit.equipment.area.plant.name} · {permit.equipment.tag}
-                  </div>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">
-                  {formatShortWindow(permit.plannedStart, permit.plannedEnd)}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3.5">
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      STATUS_BADGES[permit.status] ??
-                      "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {permit.status.replaceAll("_", " ")}
-                  </span>
-                </td>
-              </tr>
-            ))}
+            {permits.map((permit) => {
+              const canEditDraft =
+                permit.status === "DRAFT" &&
+                (permit.requesterId === session.id || session.role === "ADMIN");
+              return (
+                <tr key={permit.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3.5">
+                    <div className="font-mono text-xs font-medium text-slate-500">
+                      {permit.permitNumber}
+                    </div>
+                    <div className="font-medium text-slate-900">
+                      {permit.title}
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      Req: {permit.requester.name}
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
+                    {getPermitTypeLabel(permit.type)}
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-700">
+                    <div>{permit.equipment.area.name}</div>
+                    <div className="font-mono text-xs text-slate-500">
+                      {permit.equipment.area.plant.name} · {permit.equipment.tag}
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">
+                    {formatShortWindow(permit.plannedStart, permit.plannedEnd)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5">
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        STATUS_BADGES[permit.status] ??
+                        "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {permit.status.replaceAll("_", " ")}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                    {canEditDraft ? (
+                      <Link
+                        href={`/permits/${permit.id}/edit`}
+                        className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        Resume Draft
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
