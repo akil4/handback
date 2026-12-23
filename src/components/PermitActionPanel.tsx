@@ -153,14 +153,31 @@ export function PermitActionPanel({
             ) : null}
 
             {status === "ACTIVE" ? (
-              <button
-                type="button"
-                disabled={loadingAction !== null}
-                onClick={() => runAction("suspend", { reason: note })}
-                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+              <>
+                <button
+                  type="button"
+                  disabled={loadingAction !== null}
+                  onClick={() => runAction("suspend", { reason: note })}
+                  className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                >
+                  {loadingAction === "suspend" ? "Suspending..." : "Suspend"}
+                </button>
+                <Link
+                  href={`/permits/${permitId}/closure`}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  Close Permit
+                </Link>
+              </>
+            ) : null}
+
+            {status === "CLOSED" ? (
+              <Link
+                href={`/permits/${permitId}/closure`}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
               >
-                {loadingAction === "suspend" ? "Suspending..." : "Suspend"}
-              </button>
+                Verify Closure
+              </Link>
             ) : null}
 
             {status === "SUSPENDED" ? (

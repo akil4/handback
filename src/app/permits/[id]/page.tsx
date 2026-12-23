@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuditTimeline } from "@/components/AuditTimeline";
 import { PermitActionPanel } from "@/components/PermitActionPanel";
+import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import { canLogWork } from "@/lib/permissions";
 import {
   formatFieldValue,
   getNestedValue,
@@ -67,6 +69,7 @@ async function PermitDetailContent({
         select: {
           tag: true,
           name: true,
+          areaId: true,
           area: {
             select: {
               name: true,
@@ -83,11 +86,23 @@ async function PermitDetailContent({
       plannedEnd: true,
       activatedAt: true,
       suspendedAt: true,
+      closedAt: true,
+      completionNotes: true,
+      verifiedAt: true,
+      verificationNotes: true,
+      areaCleanConfirmed: true,
       rejectionReason: true,
       suspensionReason: true,
       cancellationReason: true,
+      requesterId: true,
       requester: {
         select: { id: true, name: true, email: true, role: true },
+      },
+      closedBy: {
+        select: { id: true, name: true, role: true },
+      },
+      verifiedBy: {
+        select: { id: true, name: true, role: true },
       },
       approvals: {
         orderBy: { createdAt: "asc" },
@@ -100,6 +115,19 @@ async function PermitDetailContent({
           createdAt: true,
           approver: {
             select: { id: true, name: true, email: true },
+          },
+        },
+      },
+      workLogs: {
+        orderBy: { recordedAt: "asc" },
+        select: {
+          id: true,
+          entryType: true,
+          workerName: true,
+          notes: true,
+          recordedAt: true,
+          loggedBy: {
+            select: { id: true, name: true, role: true },
           },
         },
       },
@@ -129,6 +157,14 @@ async function PermitDetailContent({
 
   const typeDef = getPermitTypeDefinition(permit.type);
   const quorum = getApprovalQuorumStatus(permit.approvals);
+  const logPermission = canLogWork(session, {
+    requesterId: permit.requesterId,
+    areaId: permit.equipment.areaId,
+  });
+  const serializedWorkLogs = permit.workLogs.map((entry) => ({
+    ...entry,
+    recordedAt: entry.recordedAt.toISOString(),
+  }));
   const typeData =
     permit.typeData && typeof permit.typeData === "object"
       ? (permit.typeData as Record<string, unknown>)
@@ -331,9 +367,73 @@ async function PermitDetailContent({
               </ul>
             ) : null}
           </section>
+
+          <WorkLogPanel
+            permitId={permit.id}
+            status={permit.status}
+            entries={serializedWorkLogs}
+            defaultWorkerName={session.name}
+            canLog={logPermission.ok}
+          />
         </div>
 
         <aside className="space-y-6">
+          {["ACTIVE", "CLOSED", "CLOSED_VERIFIED"].includes(permit.status) ? (
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Closure &amp; Handback
+                </h3>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  {permit.status === "CLOSED_VERIFIED"
+                    ? "Verified"
+                    : permit.status === "CLOSED"
+                      ? "Awaiting verify"
+                      : "In progress"}
+                </span>
+              </div>
+              {permit.closedAt ? (
+                <p className="text-xs text-slate-600">
+                  Closed by{" "}
+                  <span className="font-medium text-slate-900">
+                    {permit.closedBy?.name ?? "—"}
+                  </span>{" "}
+                  on{" "}
+                  <span className="tabular-nums">
+                    {formatDateTime(permit.closedAt)}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-xs text-slate-600">
+                  Record completion notes and hand back the work area once the
+                  job ends.
+                </p>
+              )}
+              {permit.verifiedAt ? (
+                <p className="text-xs text-emerald-800">
+                  Verified by{" "}
+                  <span className="font-medium">
+                    {permit.verifiedBy?.name ?? "—"}
+                  </span>{" "}
+                  on{" "}
+                  <span className="tabular-nums">
+                    {formatDateTime(permit.verifiedAt)}
+                  </span>
+                </p>
+              ) : null}
+              <Link
+                href={`/permits/${permit.id}/closure`}
+                className="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                {permit.status === "CLOSED_VERIFIED"
+                  ? "View Closure Record"
+                  : permit.status === "CLOSED"
+                    ? "Open Verification Checklist"
+                    : "Open Closure Checklist"}
+              </Link>
+            </section>
+          ) : null}
+
           <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900">

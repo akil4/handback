@@ -45,11 +45,22 @@ const permitSelect = {
   plannedEnd: true,
   activatedAt: true,
   suspendedAt: true,
+  closedAt: true,
+  completionNotes: true,
+  verifiedAt: true,
+  verificationNotes: true,
+  areaCleanConfirmed: true,
   rejectionReason: true,
   suspensionReason: true,
   cancellationReason: true,
   requesterId: true,
   requester: {
+    select: { id: true, name: true, email: true, role: true },
+  },
+  closedBy: {
+    select: { id: true, name: true, email: true, role: true },
+  },
+  verifiedBy: {
     select: { id: true, name: true, email: true, role: true },
   },
   approvals: {
@@ -62,6 +73,19 @@ const permitSelect = {
       createdAt: true,
       approver: {
         select: { id: true, name: true, email: true, role: true },
+      },
+    },
+  },
+  workLogs: {
+    orderBy: { recordedAt: "asc" },
+    select: {
+      id: true,
+      entryType: true,
+      workerName: true,
+      notes: true,
+      recordedAt: true,
+      loggedBy: {
+        select: { id: true, name: true, role: true },
       },
     },
   },

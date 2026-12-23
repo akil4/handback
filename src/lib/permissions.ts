@@ -179,3 +179,28 @@ export function canVerifyClosure(
     error: "Only Safety Officers or Admins can verify permit closure.",
   };
 }
+
+export function canLogWork(
+  actor: ActorContext,
+  permit: PermitAccessContext,
+): PermissionCheck {
+  if (
+    actor.id === permit.requesterId ||
+    actor.role === "SAFETY_OFFICER" ||
+    actor.role === "ADMIN"
+  ) {
+    return { ok: true };
+  }
+  if (
+    actor.role === "AREA_OWNER" &&
+    actor.assignedAreaId !== null &&
+    actor.assignedAreaId === permit.areaId
+  ) {
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error:
+      "Only the permit requester, the assigned Area Owner, a Safety Officer, or an Admin can add work log entries.",
+  };
+}

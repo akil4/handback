@@ -95,10 +95,13 @@ model User {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  assignedArea Area?            @relation(fields: [assignedAreaId], references: [id], onDelete: SetNull)
-  permits      Permit[]
-  approvals    PermitApproval[]
-  auditLogs    AuditLog[]
+  assignedArea    Area?            @relation(fields: [assignedAreaId], references: [id], onDelete: SetNull)
+  permits         Permit[]
+  approvals       PermitApproval[]
+  auditLogs       AuditLog[]
+  closedPermits   Permit[]         @relation("PermitClosedBy")
+  verifiedPermits Permit[]         @relation("PermitVerifiedBy")
+  workLogs        WorkLog[]
 
   @@index([assignedAreaId])
   @@map("users")
@@ -121,6 +124,13 @@ model Permit {
   plannedEnd           DateTime     @map("planned_end") @db.Timestamptz(6)
   activatedAt          DateTime?    @map("activated_at") @db.Timestamptz(6)
   suspendedAt          DateTime?    @map("suspended_at") @db.Timestamptz(6)
+  closedAt             DateTime?    @map("closed_at") @db.Timestamptz(6)
+  closedById           String?      @map("closed_by_id")
+  completionNotes      String?      @map("completion_notes")
+  verifiedAt           DateTime?    @map("verified_at") @db.Timestamptz(6)
+  verifiedById         String?      @map("verified_by_id")
+  verificationNotes    String?      @map("verification_notes")
+  areaCleanConfirmed   Boolean      @default(false) @map("area_clean_confirmed")
   rejectionReason      String?      @map("rejection_reason")
   suspensionReason     String?      @map("suspension_reason")
   cancellationReason   String?      @map("cancellation_reason")
@@ -128,16 +138,21 @@ model Permit {
   createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  equipment Equipment        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
-  requester User             @relation(fields: [requesterId], references: [id], onDelete: Restrict)
-  approvals PermitApproval[]
-  auditLogs AuditLog[]
+  equipment  Equipment        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  requester  User             @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  closedBy   User?            @relation("PermitClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  verifiedBy User?            @relation("PermitVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  approvals  PermitApproval[]
+  auditLogs  AuditLog[]
+  workLogs   WorkLog[]
 
   @@index([equipmentId])
   @@index([requesterId])
   @@index([status])
   @@index([type])
   @@index([plannedEnd])
+  @@index([closedById])
+  @@index([verifiedById])
   @@map("permits")
 }
 
@@ -175,4 +190,21 @@ model AuditLog {
   @@index([permitId, createdAt])
   @@index([actorId])
   @@map("audit_logs")
+}
+
+model WorkLog {
+  id         String   @id @default(cuid())
+  permitId   String   @map("permit_id")
+  loggedById String   @map("logged_by_id")
+  entryType  String   @map("entry_type")
+  workerName String   @map("worker_name")
+  notes      String
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  permit   Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  loggedBy User   @relation(fields: [loggedById], references: [id], onDelete: Restrict)
+
+  @@index([permitId, recordedAt])
+  @@index([loggedById])
+  @@map("work_logs")
 }
