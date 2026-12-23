@@ -242,3 +242,37 @@ export function canEditPermit(
       "Only the permit requester, the assigned Area Owner, a Safety Officer, or an Admin can edit this submitted permit.",
   };
 }
+
+export function canRequestExtension(
+  actor: ActorContext,
+  permit: PermitAccessContext,
+): PermissionCheck {
+  if (actor.id === permit.requesterId || actor.role === "ADMIN") {
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error: "Only the permit requester or an Admin can request an extension.",
+  };
+}
+
+export function canDecideExtension(
+  actor: ActorContext,
+  permit: PermitAccessContext,
+  requestedById: string,
+): PermissionCheck {
+  if (actor.id === permit.requesterId || actor.id === requestedById) {
+    return {
+      ok: false,
+      error:
+        "You cannot approve or reject an extension on your own permit or request.",
+    };
+  }
+  if (actor.role === "SAFETY_OFFICER" || actor.role === "ADMIN") {
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error: "Only Safety Officers or Admins can decide extension requests.",
+  };
+}

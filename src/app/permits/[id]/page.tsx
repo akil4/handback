@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuditTimeline } from "@/components/AuditTimeline";
+import { ExtensionPanel } from "@/components/ExtensionPanel";
 import { PermitActionPanel } from "@/components/PermitActionPanel";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
@@ -98,6 +99,7 @@ async function PermitDetailContent({
       rejectionReason: true,
       suspensionReason: true,
       cancellationReason: true,
+      extensionCount: true,
       requesterId: true,
       requester: {
         select: { id: true, name: true, email: true, role: true },
@@ -107,6 +109,25 @@ async function PermitDetailContent({
       },
       verifiedBy: {
         select: { id: true, name: true, role: true },
+      },
+      extensions: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          previousEnd: true,
+          requestedEnd: true,
+          reason: true,
+          status: true,
+          decisionNote: true,
+          decidedAt: true,
+          createdAt: true,
+          requestedBy: {
+            select: { id: true, name: true, role: true },
+          },
+          decidedBy: {
+            select: { id: true, name: true, role: true },
+          },
+        },
       },
       approvals: {
         orderBy: { createdAt: "asc" },
@@ -168,6 +189,13 @@ async function PermitDetailContent({
   const serializedWorkLogs = permit.workLogs.map((entry) => ({
     ...entry,
     recordedAt: entry.recordedAt.toISOString(),
+  }));
+  const serializedExtensions = permit.extensions.map((entry) => ({
+    ...entry,
+    previousEnd: entry.previousEnd.toISOString(),
+    requestedEnd: entry.requestedEnd.toISOString(),
+    decidedAt: entry.decidedAt ? entry.decidedAt.toISOString() : null,
+    createdAt: entry.createdAt.toISOString(),
   }));
   const typeData =
     permit.typeData && typeof permit.typeData === "object"
@@ -386,6 +414,20 @@ async function PermitDetailContent({
             defaultWorkerName={session.name}
             canLog={logPermission.ok}
           />
+
+          {permit.status === "ACTIVE" || serializedExtensions.length > 0 ? (
+            <ExtensionPanel
+              key={permit.plannedEnd.toISOString()}
+              permitId={permit.id}
+              status={permit.status}
+              currentPlannedEndIso={permit.plannedEnd.toISOString()}
+              extensionCount={permit.extensionCount}
+              extensions={serializedExtensions}
+              currentUserId={session.id}
+              userRole={session.role}
+              permitRequesterId={permit.requesterId}
+            />
+          ) : null}
         </div>
 
         <aside className="space-y-6">

@@ -86,6 +86,7 @@ const permitSelect = {
   rejectionReason: true,
   suspensionReason: true,
   cancellationReason: true,
+  extensionCount: true,
   requesterId: true,
   requester: {
     select: { id: true, name: true, email: true, role: true },
@@ -95,6 +96,25 @@ const permitSelect = {
   },
   verifiedBy: {
     select: { id: true, name: true, email: true, role: true },
+  },
+  extensions: {
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      previousEnd: true,
+      requestedEnd: true,
+      reason: true,
+      status: true,
+      decisionNote: true,
+      decidedAt: true,
+      createdAt: true,
+      requestedBy: {
+        select: { id: true, name: true, role: true },
+      },
+      decidedBy: {
+        select: { id: true, name: true, role: true },
+      },
+    },
   },
   approvals: {
     orderBy: { createdAt: "asc" },

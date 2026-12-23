@@ -39,6 +39,12 @@ enum ApprovalDecision {
   REJECTED
 }
 
+enum ExtensionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Plant {
   id        String   @id @default(cuid())
   code      String   @unique
@@ -99,9 +105,11 @@ model User {
   permits         Permit[]
   approvals       PermitApproval[]
   auditLogs       AuditLog[]
-  closedPermits   Permit[]         @relation("PermitClosedBy")
-  verifiedPermits Permit[]         @relation("PermitVerifiedBy")
-  workLogs        WorkLog[]
+  closedPermits       Permit[]          @relation("PermitClosedBy")
+  verifiedPermits     Permit[]          @relation("PermitVerifiedBy")
+  workLogs            WorkLog[]
+  extensionsRequested PermitExtension[] @relation("ExtensionRequestedBy")
+  extensionsDecided   PermitExtension[] @relation("ExtensionDecidedBy")
 
   @@index([assignedAreaId])
   @@map("users")
@@ -134,17 +142,19 @@ model Permit {
   rejectionReason      String?      @map("rejection_reason")
   suspensionReason     String?      @map("suspension_reason")
   cancellationReason   String?      @map("cancellation_reason")
+  extensionCount       Int          @default(0) @map("extension_count")
   requesterId          String       @map("requester_id")
   createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  equipment  Equipment        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
-  requester  User             @relation(fields: [requesterId], references: [id], onDelete: Restrict)
-  closedBy   User?            @relation("PermitClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
-  verifiedBy User?            @relation("PermitVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  equipment  Equipment         @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  requester  User              @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  closedBy   User?             @relation("PermitClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  verifiedBy User?             @relation("PermitVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
   approvals  PermitApproval[]
   auditLogs  AuditLog[]
   workLogs   WorkLog[]
+  extensions PermitExtension[]
 
   @@index([equipmentId])
   @@index([requesterId])
@@ -207,4 +217,28 @@ model WorkLog {
   @@index([permitId, recordedAt])
   @@index([loggedById])
   @@map("work_logs")
+}
+
+model PermitExtension {
+  id            String          @id @default(cuid())
+  permitId      String          @map("permit_id")
+  requestedById String          @map("requested_by_id")
+  previousEnd   DateTime        @map("previous_end") @db.Timestamptz(6)
+  requestedEnd  DateTime        @map("requested_end") @db.Timestamptz(6)
+  reason        String
+  status        ExtensionStatus @default(PENDING)
+  decidedById   String?         @map("decided_by_id")
+  decisionNote  String?         @map("decision_note")
+  decidedAt     DateTime?       @map("decided_at") @db.Timestamptz(6)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  permit      Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  requestedBy User   @relation("ExtensionRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy   User?  @relation("ExtensionDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([permitId, createdAt])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@index([status])
+  @@map("permit_extensions")
 }
