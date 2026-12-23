@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { PermitType } from "@/generated/prisma/client";
+import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import {
   parsePermitFilters,
@@ -148,34 +149,47 @@ export async function POST(request: NextRequest) {
   }
 
   const permitNumber = await generateNextPermitNumber();
-  const created = await prisma.permit.create({
-    data: {
-      permitNumber,
-      type: typeDef.type as PermitType,
-      status: "DRAFT",
-      title: commonParsed.data.title,
-      workDescription: commonParsed.data.workDescription,
-      contractorTeam: commonParsed.data.contractorTeam,
-      equipmentId: equipmentExists.id,
-      hazardsIdentified: commonParsed.data.hazardsIdentified,
-      ppeRequired: commonParsed.data.ppeRequired,
-      precautionsChecklist: commonParsed.data.precautionsChecklist,
-      typeData: typeResult.data as object,
-      plannedStart,
-      plannedEnd,
-      requesterId: session.id,
-    },
-    select: {
-      id: true,
-      permitNumber: true,
-      type: true,
-      status: true,
-      title: true,
-      equipment: { select: permitEquipmentSelect },
-      plannedStart: true,
-      plannedEnd: true,
-      typeData: true,
-    },
+  const created = await prisma.$transaction(async (tx) => {
+    const permit = await tx.permit.create({
+      data: {
+        permitNumber,
+        type: typeDef.type as PermitType,
+        status: "DRAFT",
+        title: commonParsed.data.title,
+        workDescription: commonParsed.data.workDescription,
+        contractorTeam: commonParsed.data.contractorTeam,
+        equipmentId: equipmentExists.id,
+        hazardsIdentified: commonParsed.data.hazardsIdentified,
+        ppeRequired: commonParsed.data.ppeRequired,
+        precautionsChecklist: commonParsed.data.precautionsChecklist,
+        typeData: typeResult.data as object,
+        plannedStart,
+        plannedEnd,
+        requesterId: session.id,
+      },
+      select: {
+        id: true,
+        permitNumber: true,
+        type: true,
+        status: true,
+        title: true,
+        equipment: { select: permitEquipmentSelect },
+        plannedStart: true,
+        plannedEnd: true,
+        typeData: true,
+      },
+    });
+
+    await writeAuditLog(tx, {
+      permitId: permit.id,
+      actorId: session.id,
+      action: "PERMIT_CREATED",
+      fromValue: null,
+      toValue: "DRAFT",
+      comment: `Initial ${typeDef.shortLabel} draft created.`,
+    });
+
+    return permit;
   });
 
   return NextResponse.json({ permit: created }, { status: 201 });

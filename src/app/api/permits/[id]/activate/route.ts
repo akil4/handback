@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canActivatePermit } from "@/lib/permissions";
@@ -77,15 +78,39 @@ export async function POST(
     return NextResponse.json({ error: windowCheck.error }, { status: 409 });
   }
 
-  const updated = await prisma.permit.updateMany({
-    where: { id: permit.id, status: "APPROVED" },
-    data: {
-      status: "ACTIVE",
-      activatedAt: now,
-    },
+  const result = await prisma.$transaction(async (tx) => {
+    const updated = await tx.permit.updateMany({
+      where: { id: permit.id, status: "APPROVED" },
+      data: {
+        status: "ACTIVE",
+        activatedAt: now,
+      },
+    });
+
+    if (updated.count === 0) {
+      return null;
+    }
+
+    await writeAuditLog(tx, {
+      permitId: permit.id,
+      actorId: session.id,
+      action: "PERMIT_ACTIVATED",
+      fromValue: "APPROVED",
+      toValue: "ACTIVE",
+    });
+
+    return tx.permit.findUnique({
+      where: { id: permit.id },
+      select: {
+        id: true,
+        permitNumber: true,
+        status: true,
+        activatedAt: true,
+      },
+    });
   });
 
-  if (updated.count === 0) {
+  if (!result) {
     return NextResponse.json(
       { error: "Permit state changed concurrently. Refresh and try again." },
       { status: 409 },
@@ -97,16 +122,6 @@ export async function POST(
     permitNumber: permit.permitNumber,
     recipients: [`Area Owner (${permit.equipment.area.name})`, "Safety Officers"],
     summary: `Activated by ${session.name}. Work window open until ${permit.plannedEnd.toISOString()}.`,
-  });
-
-  const result = await prisma.permit.findUnique({
-    where: { id: permit.id },
-    select: {
-      id: true,
-      permitNumber: true,
-      status: true,
-      activatedAt: true,
-    },
   });
 
   return NextResponse.json({ permit: result }, { status: 200 });

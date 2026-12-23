@@ -65,6 +65,21 @@ const permitSelect = {
       },
     },
   },
+  auditLogs: {
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      action: true,
+      field: true,
+      fromValue: true,
+      toValue: true,
+      comment: true,
+      createdAt: true,
+      actor: {
+        select: { id: true, name: true, email: true, role: true },
+      },
+    },
+  },
   createdAt: true,
   updatedAt: true,
 } as const;

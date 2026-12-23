@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { AuditTimeline } from "@/components/AuditTimeline";
 import { PermitActionPanel } from "@/components/PermitActionPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
 import {
@@ -99,6 +100,21 @@ async function PermitDetailContent({
           createdAt: true,
           approver: {
             select: { id: true, name: true, email: true },
+          },
+        },
+      },
+      auditLogs: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          action: true,
+          field: true,
+          fromValue: true,
+          toValue: true,
+          comment: true,
+          createdAt: true,
+          actor: {
+            select: { id: true, name: true, role: true },
           },
         },
       },
@@ -376,15 +392,7 @@ async function PermitDetailContent({
             )}
           </section>
 
-          <section className="space-y-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Audit Timeline
-            </h3>
-            <p className="text-xs text-slate-600">
-              Immutable field- and state-level audit logging will appear here
-              once enabled.
-            </p>
-          </section>
+          <AuditTimeline entries={permit.auditLogs} />
         </aside>
       </div>
     </div>

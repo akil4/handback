@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { PermitStatus } from "@/generated/prisma/client";
+import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canApprovePermit } from "@/lib/permissions";
@@ -155,6 +156,15 @@ export async function POST(
         },
       });
 
+      await writeAuditLog(tx, {
+        permitId: permit.id,
+        actorId: session.id,
+        action: "APPROVAL_RECORDED",
+        fromValue: permit.status,
+        toValue: `${recordedRole} approved`,
+        comment: parsed.data.comment || null,
+      });
+
       const nextQuorum = getApprovalQuorumStatus([
         ...permit.approvals,
         { approverId: session.id, role: recordedRole, decision: "APPROVED" },
@@ -172,6 +182,14 @@ export async function POST(
             409,
           );
         }
+        await writeAuditLog(tx, {
+          permitId: permit.id,
+          actorId: session.id,
+          action: "STATUS_CHANGED",
+          fromValue: "PENDING_APPROVAL",
+          toValue: "APPROVED",
+          comment: "All required approvers have signed off.",
+        });
         nextStatus = "APPROVED";
       }
 

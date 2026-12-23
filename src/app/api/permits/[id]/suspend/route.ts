@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canSuspendPermit } from "@/lib/permissions";
@@ -71,16 +72,42 @@ export async function POST(
     );
   }
 
-  const updated = await prisma.permit.updateMany({
-    where: { id: permit.id, status: "ACTIVE" },
-    data: {
-      status: "SUSPENDED",
-      suspendedAt: new Date(),
-      suspensionReason: parsed.data.reason,
-    },
+  const result = await prisma.$transaction(async (tx) => {
+    const updated = await tx.permit.updateMany({
+      where: { id: permit.id, status: "ACTIVE" },
+      data: {
+        status: "SUSPENDED",
+        suspendedAt: new Date(),
+        suspensionReason: parsed.data.reason,
+      },
+    });
+
+    if (updated.count === 0) {
+      return null;
+    }
+
+    await writeAuditLog(tx, {
+      permitId: permit.id,
+      actorId: session.id,
+      action: "PERMIT_SUSPENDED",
+      fromValue: "ACTIVE",
+      toValue: "SUSPENDED",
+      comment: parsed.data.reason,
+    });
+
+    return tx.permit.findUnique({
+      where: { id: permit.id },
+      select: {
+        id: true,
+        permitNumber: true,
+        status: true,
+        suspendedAt: true,
+        suspensionReason: true,
+      },
+    });
   });
 
-  if (updated.count === 0) {
+  if (!result) {
     return NextResponse.json(
       { error: "Permit state changed concurrently. Refresh and try again." },
       { status: 409 },
@@ -95,17 +122,6 @@ export async function POST(
       `Area Owner (${permit.equipment.area.name})`,
     ],
     summary: `Suspended immediately by ${session.name}: ${parsed.data.reason}`,
-  });
-
-  const result = await prisma.permit.findUnique({
-    where: { id: permit.id },
-    select: {
-      id: true,
-      permitNumber: true,
-      status: true,
-      suspendedAt: true,
-      suspensionReason: true,
-    },
   });
 
   return NextResponse.json({ permit: result }, { status: 200 });

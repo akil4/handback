@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canResumePermit } from "@/lib/permissions";
@@ -60,15 +61,34 @@ export async function POST(
     );
   }
 
-  const updated = await prisma.permit.updateMany({
-    where: { id: permit.id, status: "SUSPENDED" },
-    data: {
-      status: "ACTIVE",
-      suspensionReason: null,
-    },
+  const result = await prisma.$transaction(async (tx) => {
+    const updated = await tx.permit.updateMany({
+      where: { id: permit.id, status: "SUSPENDED" },
+      data: {
+        status: "ACTIVE",
+        suspensionReason: null,
+      },
+    });
+
+    if (updated.count === 0) {
+      return null;
+    }
+
+    await writeAuditLog(tx, {
+      permitId: permit.id,
+      actorId: session.id,
+      action: "PERMIT_RESUMED",
+      fromValue: "SUSPENDED",
+      toValue: "ACTIVE",
+    });
+
+    return tx.permit.findUnique({
+      where: { id: permit.id },
+      select: { id: true, permitNumber: true, status: true },
+    });
   });
 
-  if (updated.count === 0) {
+  if (!result) {
     return NextResponse.json(
       { error: "Permit state changed concurrently. Refresh and try again." },
       { status: 409 },
@@ -80,11 +100,6 @@ export async function POST(
     permitNumber: permit.permitNumber,
     recipients: [permit.requester.email],
     summary: `Resumed by ${session.name}. Work may continue inside valid window.`,
-  });
-
-  const result = await prisma.permit.findUnique({
-    where: { id: permit.id },
-    select: { id: true, permitNumber: true, status: true },
   });
 
   return NextResponse.json({ permit: result }, { status: 200 });

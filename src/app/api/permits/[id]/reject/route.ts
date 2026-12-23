@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canRejectPermit } from "@/lib/permissions";
@@ -101,6 +102,15 @@ export async function POST(
         comment: true,
         createdAt: true,
       },
+    });
+
+    await writeAuditLog(tx, {
+      permitId: permit.id,
+      actorId: session.id,
+      action: "PERMIT_REJECTED",
+      fromValue: permit.status,
+      toValue: "REJECTED",
+      comment: parsed.data.reason,
     });
 
     const updated = await tx.permit.findUnique({
