@@ -1,4 +1,4 @@
-import type { Role } from "@/generated/prisma/client";
+import type { PermitStatus, Role } from "@/generated/prisma/client";
 
 export interface ActorContext {
   id: string;
@@ -202,5 +202,43 @@ export function canLogWork(
     ok: false,
     error:
       "Only the permit requester, the assigned Area Owner, a Safety Officer, or an Admin can add work log entries.",
+  };
+}
+
+export function canEditPermit(
+  actor: ActorContext,
+  permit: PermitAccessContext,
+  status: PermitStatus,
+): PermissionCheck {
+  if (status === "DRAFT") {
+    if (actor.id === permit.requesterId || actor.role === "ADMIN") {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error: "You can only edit your own draft permits.",
+    };
+  }
+
+  if (
+    actor.id === permit.requesterId ||
+    actor.role === "SAFETY_OFFICER" ||
+    actor.role === "ADMIN"
+  ) {
+    return { ok: true };
+  }
+
+  if (
+    actor.role === "AREA_OWNER" &&
+    actor.assignedAreaId !== null &&
+    actor.assignedAreaId === permit.areaId
+  ) {
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    error:
+      "Only the permit requester, the assigned Area Owner, a Safety Officer, or an Admin can edit this submitted permit.",
   };
 }

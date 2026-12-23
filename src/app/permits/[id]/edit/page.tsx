@@ -7,11 +7,20 @@ import {
 } from "@/components/DynamicPermitForm";
 import { getPlantHierarchy } from "@/lib/assets";
 import { getSession } from "@/lib/auth";
+import { canEditPermit } from "@/lib/permissions";
 import {
   isoToDateTimeLocal,
   type ChecklistItem,
 } from "@/lib/permit-registry";
 import { prisma } from "@/lib/prisma";
+
+const EDITABLE_STATUSES = new Set([
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "ACTIVE",
+  "SUSPENDED",
+]);
 
 async function EditDraftLoader({
   params,
@@ -58,35 +67,41 @@ async function EditDraftLoader({
     notFound();
   }
 
-  if (permit.status !== "DRAFT") {
+  if (!EDITABLE_STATUSES.has(permit.status)) {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
         <p className="font-semibold">
-          {permit.permitNumber} is no longer a draft ({permit.status.replaceAll("_", " ")}).
+          {permit.permitNumber} cannot be edited ({permit.status.replaceAll("_", " ")}).
         </p>
         <p className="mt-1 text-amber-800">
-          Submitted permits cannot be edited through the draft form.
+          Closed, verified, expired, rejected, and cancelled permits are locked
+          for audit integrity.
         </p>
         <Link
-          href="/permits"
+          href={`/permits/${permit.id}`}
           className="mt-4 inline-flex rounded-lg border border-amber-300 bg-white px-4 py-2 text-xs font-medium text-amber-900 hover:bg-amber-100"
         >
-          Back to Permits
+          Back to Permit
         </Link>
       </div>
     );
   }
 
-  if (permit.requesterId !== session.id && session.role !== "ADMIN") {
+  const editCheck = canEditPermit(
+    session,
+    { requesterId: permit.requesterId, areaId: permit.equipment.areaId },
+    permit.status,
+  );
+  if (!editCheck.ok) {
     return (
       <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
         <p className="font-semibold">Not permitted</p>
-        <p className="mt-1">Only the requester or an Admin can edit this draft.</p>
+        <p className="mt-1">{editCheck.error}</p>
         <Link
-          href="/permits"
+          href={`/permits/${permit.id}`}
           className="mt-4 inline-flex rounded-lg border border-red-300 bg-white px-4 py-2 text-xs font-medium text-red-900 hover:bg-red-100"
         >
-          Back to Permits
+          Back to Permit
         </Link>
       </div>
     );
@@ -105,6 +120,7 @@ async function EditDraftLoader({
   const initialDraft: InitialPermitDraft = {
     id: permit.id,
     permitNumber: permit.permitNumber,
+    status: permit.status,
     type: permit.type,
     title: permit.title,
     workDescription: permit.workDescription,
@@ -114,6 +130,8 @@ async function EditDraftLoader({
     equipmentId: permit.equipmentId,
     plannedStart: isoToDateTimeLocal(permit.plannedStart.toISOString()),
     plannedEnd: isoToDateTimeLocal(permit.plannedEnd.toISOString()),
+    plannedStartIso: permit.plannedStart.toISOString(),
+    plannedEndIso: permit.plannedEnd.toISOString(),
     hazardsIdentified: permit.hazardsIdentified,
     ppeRequired: permit.ppeRequired,
     precautionsChecklist: checklist,
@@ -123,7 +141,20 @@ async function EditDraftLoader({
         : {},
   };
 
-  return <DynamicPermitForm plants={plants} initialDraft={initialDraft} />;
+  return (
+    <div className="space-y-6">
+      {permit.status !== "DRAFT" ? (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-5 py-3.5 text-sm text-sky-900">
+          <span className="font-semibold">Audit notice:</span>{" "}
+          {permit.permitNumber} is already{" "}
+          {permit.status.replaceAll("_", " ")}. Every changed field will be
+          logged individually (old value → new value) with your reason in the
+          audit timeline.
+        </div>
+      ) : null}
+      <DynamicPermitForm plants={plants} initialDraft={initialDraft} />
+    </div>
+  );
 }
 
 export default function EditPermitDraftPage({
@@ -160,10 +191,10 @@ export default function EditPermitDraftPage({
       <main className="mx-auto max-w-5xl px-6 py-10">
         <div className="mb-8">
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Resume Draft Permit
+            Edit Permit
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
-            Review and update this draft before submitting it for approval.
+            Update draft details or record audited field edits after submission.
           </p>
         </div>
 

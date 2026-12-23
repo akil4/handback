@@ -21,6 +21,7 @@ import {
 export interface InitialPermitDraft {
   id: string;
   permitNumber: string;
+  status?: string;
   type: string;
   title: string;
   workDescription: string;
@@ -30,6 +31,8 @@ export interface InitialPermitDraft {
   equipmentId: string;
   plannedStart: string;
   plannedEnd: string;
+  plannedStartIso?: string;
+  plannedEndIso?: string;
   hazardsIdentified: string[];
   ppeRequired: string[];
   precautionsChecklist: ChecklistItem[];
@@ -230,7 +233,12 @@ export function DynamicPermitForm({
   const [customPrecaution, setCustomPrecaution] = useState("");
 
   const [error, setError] = useState<string | null>(null);
+  const [editReason, setEditReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isPostSubmission = Boolean(
+    initialDraft?.status && initialDraft.status !== "DRAFT",
+  );
 
   const activeDef =
     registeredTypes.find((def) => def.type === selectedType) ?? initialDef;
@@ -327,6 +335,13 @@ export function DynamicPermitForm({
       return;
     }
 
+    if (isPostSubmission && editReason.trim().length < 3) {
+      setError(
+        "Provide a reason for editing a submitted permit (at least 3 characters).",
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const endpoint = initialDraft
@@ -343,12 +358,19 @@ export function DynamicPermitForm({
           workDescription,
           contractorTeam,
           equipmentId,
-          plannedStart: new Date(plannedStart).toISOString(),
-          plannedEnd: new Date(plannedEnd).toISOString(),
+          plannedStart: isPostSubmission
+            ? (initialDraft?.plannedStartIso ??
+              new Date(plannedStart).toISOString())
+            : new Date(plannedStart).toISOString(),
+          plannedEnd: isPostSubmission
+            ? (initialDraft?.plannedEndIso ??
+              new Date(plannedEnd).toISOString())
+            : new Date(plannedEnd).toISOString(),
           hazardsIdentified: parseCommaList(hazardsText),
           ppeRequired: parseCommaList(ppeText),
           precautionsChecklist: checklist,
           typeData: buildTypeDataPayload(activeDef, typeValues),
+          ...(isPostSubmission ? { editReason: editReason.trim() } : {}),
         }),
       });
 
@@ -358,7 +380,11 @@ export function DynamicPermitForm({
         return;
       }
 
-      router.push("/permits");
+      router.push(
+        isPostSubmission && initialDraft
+          ? `/permits/${initialDraft.id}`
+          : "/permits",
+      );
       router.refresh();
     } catch {
       setError("Network error while saving permit. Please try again.");
@@ -521,6 +547,7 @@ export function DynamicPermitForm({
                   <select
                     id="permit-plant"
                     required
+                    disabled={isPostSubmission}
                     value={plantId}
                     onChange={(e) => {
                       setPlantId(e.target.value);
@@ -548,7 +575,7 @@ export function DynamicPermitForm({
                   <select
                     id="permit-area"
                     required
-                    disabled={!plantId}
+                    disabled={isPostSubmission || !plantId}
                     value={areaId}
                     onChange={(e) => {
                       setAreaId(e.target.value);
@@ -575,7 +602,7 @@ export function DynamicPermitForm({
                   <select
                     id="permit-equipment"
                     required
-                    disabled={!areaId}
+                    disabled={isPostSubmission || !areaId}
                     value={equipmentId}
                     onChange={(e) => setEquipmentId(e.target.value)}
                     className={inputClass}
@@ -600,6 +627,7 @@ export function DynamicPermitForm({
                     id="permit-start"
                     type="datetime-local"
                     required
+                    disabled={isPostSubmission}
                     value={plannedStart}
                     onChange={(e) => setPlannedStart(e.target.value)}
                     className={`${inputClass} tabular-nums`}
@@ -617,11 +645,18 @@ export function DynamicPermitForm({
                     id="permit-end"
                     type="datetime-local"
                     required
+                    disabled={isPostSubmission}
                     value={plannedEnd}
                     onChange={(e) => setPlannedEnd(e.target.value)}
                     className={`${inputClass} tabular-nums`}
                   />
                 </div>
+                {isPostSubmission ? (
+                  <p className="text-xs text-slate-500 sm:col-span-2">
+                    Equipment location and planned validity window are locked
+                    after submission to preserve area scope and audit integrity.
+                  </p>
+                ) : null}
               </div>
             </section>
           </div>
@@ -815,10 +850,27 @@ export function DynamicPermitForm({
           <div className="space-y-6">
             <div>
               <h3 className="text-base font-semibold text-slate-900">
-                Review Draft Before Saving
+                {isPostSubmission
+                  ? "Review Changes & Record Reason"
+                  : "Review Draft Before Saving"}
               </h3>
               <p className="mt-1 text-xs text-slate-600">
-                This permit will be saved in <span className="font-semibold">DRAFT</span> status. You can submit it for approval once all controls are verified.
+                {isPostSubmission ? (
+                  <>
+                    Every changed field on{" "}
+                    <span className="font-mono font-semibold">
+                      {initialDraft?.permitNumber}
+                    </span>{" "}
+                    will be appended as an immutable audit log entry showing the
+                    old value, new value, and your reason.
+                  </>
+                ) : (
+                  <>
+                    This permit will be saved in{" "}
+                    <span className="font-semibold">DRAFT</span> status. You can
+                    submit it for approval once all controls are verified.
+                  </>
+                )}
               </p>
             </div>
 
@@ -915,6 +967,28 @@ export function DynamicPermitForm({
                 </ul>
               </div>
             </div>
+
+            {isPostSubmission ? (
+              <div className="border-t border-slate-200 pt-5">
+                <label
+                  htmlFor="edit-reason"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Reason for Edit (required)
+                </label>
+                <textarea
+                  id="edit-reason"
+                  required
+                  rows={2}
+                  minLength={3}
+                  maxLength={500}
+                  value={editReason}
+                  onChange={(e) => setEditReason(e.target.value)}
+                  placeholder="e.g., Updated fire watch assignment for afternoon shift change..."
+                  className={inputClass}
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -958,9 +1032,13 @@ export function DynamicPermitForm({
               className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting
-                ? "Saving draft..."
+                ? isPostSubmission
+                  ? "Saving changes..."
+                  : "Saving draft..."
                 : initialDraft
-                  ? "Update Draft"
+                  ? isPostSubmission
+                    ? "Save Changes & Log Audit"
+                    : "Update Draft"
                   : `Save ${activeDef.shortLabel} Draft`}
             </button>
           )}

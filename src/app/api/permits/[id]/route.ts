@@ -1,11 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import type { PermitStatus } from "@/generated/prisma/client";
+import { computePermitFieldDiffs, writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { canEditPermit } from "@/lib/permissions";
 import {
   commonPermitSchema,
   getPermitTypeDefinition,
   validateTypeData,
+  type ChecklistItem,
 } from "@/lib/permit-registry";
 import { prisma } from "@/lib/prisma";
+
+const POST_SUBMISSION_EDITABLE_STATUSES = new Set<PermitStatus>([
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "ACTIVE",
+  "SUSPENDED",
+]);
+
+const editReasonSchema = z
+  .string()
+  .trim()
+  .min(
+    3,
+    "Provide a reason for editing a submitted permit (at least 3 characters).",
+  )
+  .max(500, "Edit reason cannot exceed 500 characters.");
+
+function toChecklistItems(raw: unknown): ChecklistItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (entry): entry is ChecklistItem =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      typeof (entry as ChecklistItem).item === "string" &&
+      typeof (entry as ChecklistItem).checked === "boolean",
+  );
+}
 
 const permitSelect = {
   id: true,
@@ -148,25 +180,48 @@ export async function PATCH(
   const { id } = await context.params;
   const existing = await prisma.permit.findUnique({
     where: { id },
-    select: { id: true, type: true, status: true, requesterId: true },
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      requesterId: true,
+      title: true,
+      workDescription: true,
+      contractorTeam: true,
+      equipmentId: true,
+      equipment: {
+        select: { areaId: true },
+      },
+      hazardsIdentified: true,
+      ppeRequired: true,
+      precautionsChecklist: true,
+      typeData: true,
+      plannedStart: true,
+      plannedEnd: true,
+    },
   });
 
   if (!existing) {
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  if (existing.status !== "DRAFT") {
+  const isDraft = existing.status === "DRAFT";
+  if (!isDraft && !POST_SUBMISSION_EDITABLE_STATUSES.has(existing.status)) {
     return NextResponse.json(
-      { error: "Only DRAFT permits can be edited with this endpoint." },
+      {
+        error: `Permits in ${existing.status} status cannot be edited.`,
+      },
       { status: 409 },
     );
   }
 
-  if (existing.requesterId !== session.id && session.role !== "ADMIN") {
-    return NextResponse.json(
-      { error: "You can only edit your own draft permits." },
-      { status: 403 },
-    );
+  const editPerm = canEditPermit(
+    session,
+    { requesterId: existing.requesterId, areaId: existing.equipment.areaId },
+    existing.status,
+  );
+  if (!editPerm.ok) {
+    return NextResponse.json({ error: editPerm.error }, { status: 403 });
   }
 
   let body: Record<string, unknown>;
@@ -214,15 +269,20 @@ export async function PATCH(
     );
   }
 
-  const equipmentExists = await prisma.equipment.findUnique({
-    where: { id: commonParsed.data.equipmentId },
-    select: { id: true },
-  });
-  if (!equipmentExists) {
-    return NextResponse.json(
-      { error: "Selected equipment item does not exist." },
-      { status: 400 },
-    );
+  if (!isDraft) {
+    if (
+      commonParsed.data.equipmentId !== existing.equipmentId ||
+      plannedStart.getTime() !== existing.plannedStart.getTime() ||
+      plannedEnd.getTime() !== existing.plannedEnd.getTime()
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Equipment location and planned validity window cannot be changed after submission.",
+        },
+        { status: 409 },
+      );
+    }
   }
 
   const typeResult = validateTypeData(typeDef, body.typeData);
@@ -230,22 +290,141 @@ export async function PATCH(
     return NextResponse.json({ error: typeResult.error }, { status: 400 });
   }
 
-  const updated = await prisma.permit.update({
-    where: { id: existing.id },
-    data: {
+  if (isDraft) {
+    const equipmentExists = await prisma.equipment.findUnique({
+      where: { id: commonParsed.data.equipmentId },
+      select: { id: true },
+    });
+    if (!equipmentExists) {
+      return NextResponse.json(
+        { error: "Selected equipment item does not exist." },
+        { status: 400 },
+      );
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const res = await tx.permit.updateMany({
+        where: { id: existing.id, status: "DRAFT" },
+        data: {
+          title: commonParsed.data.title,
+          workDescription: commonParsed.data.workDescription,
+          contractorTeam: commonParsed.data.contractorTeam,
+          equipmentId: equipmentExists.id,
+          hazardsIdentified: commonParsed.data.hazardsIdentified,
+          ppeRequired: commonParsed.data.ppeRequired,
+          precautionsChecklist: commonParsed.data.precautionsChecklist,
+          typeData: typeResult.data as object,
+          plannedStart,
+          plannedEnd,
+        },
+      });
+      if (res.count === 0) return null;
+      return tx.permit.findUnique({
+        where: { id: existing.id },
+        select: permitSelect,
+      });
+    });
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Permit state changed concurrently. Refresh and try again." },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json({ permit: updated }, { status: 200 });
+  }
+
+  const reasonParsed = editReasonSchema.safeParse(body.editReason);
+  if (!reasonParsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          reasonParsed.error.issues[0]?.message ??
+          "Reason for editing is required.",
+      },
+      { status: 400 },
+    );
+  }
+
+  const diffs = computePermitFieldDiffs(
+    {
+      title: existing.title,
+      workDescription: existing.workDescription,
+      contractorTeam: existing.contractorTeam,
+      hazardsIdentified: existing.hazardsIdentified,
+      ppeRequired: existing.ppeRequired,
+      precautionsChecklist: toChecklistItems(existing.precautionsChecklist),
+      typeData:
+        existing.typeData && typeof existing.typeData === "object"
+          ? (existing.typeData as Record<string, unknown>)
+          : {},
+    },
+    {
       title: commonParsed.data.title,
       workDescription: commonParsed.data.workDescription,
       contractorTeam: commonParsed.data.contractorTeam,
-      equipmentId: equipmentExists.id,
       hazardsIdentified: commonParsed.data.hazardsIdentified,
       ppeRequired: commonParsed.data.ppeRequired,
       precautionsChecklist: commonParsed.data.precautionsChecklist,
-      typeData: typeResult.data as object,
-      plannedStart,
-      plannedEnd,
+      typeData: typeResult.data,
     },
-    select: permitSelect,
+    typeDef,
+  );
+
+  if (diffs.length === 0) {
+    const current = await prisma.permit.findUnique({
+      where: { id: existing.id },
+      select: permitSelect,
+    });
+    return NextResponse.json(
+      { permit: current, changesLogged: 0 },
+      { status: 200 },
+    );
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const res = await tx.permit.updateMany({
+      where: { id: existing.id, status: existing.status },
+      data: {
+        title: commonParsed.data.title,
+        workDescription: commonParsed.data.workDescription,
+        contractorTeam: commonParsed.data.contractorTeam,
+        hazardsIdentified: commonParsed.data.hazardsIdentified,
+        ppeRequired: commonParsed.data.ppeRequired,
+        precautionsChecklist: commonParsed.data.precautionsChecklist,
+        typeData: typeResult.data as object,
+      },
+    });
+    if (res.count === 0) return null;
+
+    for (const diff of diffs) {
+      await writeAuditLog(tx, {
+        permitId: existing.id,
+        actorId: session.id,
+        action: "FIELD_UPDATED",
+        field: diff.field,
+        fromValue: diff.fromValue,
+        toValue: diff.toValue,
+        comment: reasonParsed.data,
+      });
+    }
+
+    return tx.permit.findUnique({
+      where: { id: existing.id },
+      select: permitSelect,
+    });
   });
 
-  return NextResponse.json({ permit: updated }, { status: 200 });
+  if (!updated) {
+    return NextResponse.json(
+      { error: "Permit state changed concurrently. Refresh and try again." },
+      { status: 409 },
+    );
+  }
+
+  return NextResponse.json(
+    { permit: updated, changesLogged: diffs.length },
+    { status: 200 },
+  );
 }

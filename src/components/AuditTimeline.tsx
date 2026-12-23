@@ -33,6 +33,8 @@ function getDotTone(action: string): string {
     case "PERMIT_SUBMITTED":
     case "EXTENSION_REQUESTED":
       return "bg-amber-600";
+    case "FIELD_UPDATED":
+      return "bg-sky-600";
     default:
       return "bg-slate-500";
   }
@@ -101,7 +103,7 @@ export function AuditTimeline({ entries }: { entries: AuditTimelineEntry[] }) {
                 {entry.fromValue || entry.toValue ? (
                   <p className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
                     {entry.fromValue ? (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+                      <span className="max-w-full break-words rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
                         {formatReadableValue(entry.fromValue)}
                       </span>
                     ) : null}
@@ -111,7 +113,7 @@ export function AuditTimeline({ entries }: { entries: AuditTimelineEntry[] }) {
                       </span>
                     ) : null}
                     {entry.toValue ? (
-                      <span className="rounded bg-slate-900 px-1.5 py-0.5 font-medium text-white">
+                      <span className="max-w-full break-words rounded bg-slate-900 px-1.5 py-0.5 font-medium text-white">
                         {formatReadableValue(entry.toValue)}
                       </span>
                     ) : null}
@@ -119,7 +121,9 @@ export function AuditTimeline({ entries }: { entries: AuditTimelineEntry[] }) {
                 ) : null}
 
                 {entry.comment ? (
-                  <p className="pt-0.5 text-slate-700">{entry.comment}</p>
+                  <p className="break-words pt-0.5 text-slate-700">
+                    {entry.comment}
+                  </p>
                 ) : null}
               </div>
             </li>

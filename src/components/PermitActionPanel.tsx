@@ -191,6 +191,17 @@ export function PermitActionPanel({
               </button>
             ) : null}
 
+            {["PENDING_APPROVAL", "APPROVED", "ACTIVE", "SUSPENDED"].includes(
+              status,
+            ) ? (
+              <Link
+                href={`/permits/${permitId}/edit`}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Edit Details
+              </Link>
+            ) : null}
+
             <button
               type="button"
               disabled={loadingAction !== null}
