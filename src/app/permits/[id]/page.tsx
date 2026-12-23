@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuditTimeline } from "@/components/AuditTimeline";
 import { PermitActionPanel } from "@/components/PermitActionPanel";
+import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
 import { canLogWork } from "@/lib/permissions";
@@ -218,6 +219,13 @@ async function PermitDetailContent({
           <div>{formatRoleLabel(session.role)}</div>
         </div>
       </div>
+
+      {permit.status === "ACTIVE" ? (
+        <PermitExpiryCountdown
+          plannedEndIso={permit.plannedEnd.toISOString()}
+          variant="banner"
+        />
+      ) : null}
 
       {permit.rejectionReason ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

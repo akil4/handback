@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PermitFilters } from "@/components/PermitFilters";
+import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { formatRoleLabel, getSession } from "@/lib/auth";
 import {
   getAreaFilterOptions,
@@ -176,6 +177,12 @@ async function PermitsListContent({
                       >
                         {permit.status.replaceAll("_", " ")}
                       </span>
+                      {permit.status === "ACTIVE" ? (
+                        <PermitExpiryCountdown
+                          plannedEndIso={permit.plannedEnd.toISOString()}
+                          variant="compact"
+                        />
+                      ) : null}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-2">
