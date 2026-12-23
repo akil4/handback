@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ClosurePanel } from "@/components/ClosurePanel";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import { expireStalePermits } from "@/lib/expiry";
 import { getPermitTypeLabel } from "@/lib/permit-registry";
 import { canClosePermit, canVerifyClosure } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -31,6 +32,8 @@ async function ClosureContent({
   if (!session) {
     redirect(`/login?next=${encodeURIComponent(`/permits/${id}/closure`)}`);
   }
+
+  await expireStalePermits({ permitId: id });
 
   const permit = await prisma.permit.findUnique({
     where: { id },

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { expireStalePermits } from "@/lib/expiry";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canClosePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -28,6 +29,7 @@ export async function POST(
   }
 
   const { id } = await context.params;
+  await expireStalePermits({ permitId: id });
   const permit = await prisma.permit.findUnique({
     where: { id },
     select: {

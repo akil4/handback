@@ -205,7 +205,7 @@ export function computePermitFieldDiffs(
 
 export interface AuditLogInput {
   permitId: string;
-  actorId: string;
+  actorId?: string | null;
   action: string;
   field?: string | null;
   fromValue?: string | null;
@@ -220,7 +220,7 @@ export async function writeAuditLog(
   return tx.auditLog.create({
     data: {
       permitId: input.permitId,
-      actorId: input.actorId,
+      actorId: input.actorId ?? null,
       action: input.action,
       field: input.field ?? null,
       fromValue: input.fromValue ?? null,

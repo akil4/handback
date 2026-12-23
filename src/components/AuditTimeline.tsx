@@ -14,7 +14,7 @@ export interface AuditTimelineEntry {
     id: string;
     name: string;
     role: Role;
-  };
+  } | null;
 }
 
 function getDotTone(action: string): string {
@@ -92,7 +92,9 @@ export function AuditTimeline({ entries }: { entries: AuditTimelineEntry[] }) {
                 </div>
 
                 <p className="text-slate-600">
-                  {entry.actor.name} · {formatRoleLabel(entry.actor.role)}
+                  {entry.actor
+                    ? `${entry.actor.name} · ${formatRoleLabel(entry.actor.role)}`
+                    : "System · Auto-Expiry"}
                   {entry.field ? (
                     <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
                       {entry.field}

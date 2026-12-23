@@ -176,7 +176,7 @@ model PermitApproval {
 model AuditLog {
   id        String   @id @default(cuid())
   permitId  String   @map("permit_id")
-  actorId   String   @map("actor_id")
+  actorId   String?  @map("actor_id")
   action    String
   field     String?
   fromValue String?  @map("from_value")
@@ -185,7 +185,7 @@ model AuditLog {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
-  actor  User   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actor  User?  @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([permitId, createdAt])
   @@index([actorId])

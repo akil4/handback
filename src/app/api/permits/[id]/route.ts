@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PermitStatus } from "@/generated/prisma/client";
 import { computePermitFieldDiffs, writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { expireStalePermits } from "@/lib/expiry";
 import { canEditPermit } from "@/lib/permissions";
 import {
   commonPermitSchema,
@@ -153,6 +154,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
+  await expireStalePermits({ permitId: id });
   const permit = await prisma.permit.findUnique({
     where: { id },
     select: permitSelect,
@@ -178,6 +180,7 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
+  await expireStalePermits({ permitId: id });
   const existing = await prisma.permit.findUnique({
     where: { id },
     select: {

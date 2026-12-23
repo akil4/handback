@@ -7,6 +7,7 @@ import {
 } from "@/components/DynamicPermitForm";
 import { getPlantHierarchy } from "@/lib/assets";
 import { getSession } from "@/lib/auth";
+import { expireStalePermits } from "@/lib/expiry";
 import { canEditPermit } from "@/lib/permissions";
 import {
   isoToDateTimeLocal,
@@ -32,6 +33,8 @@ async function EditDraftLoader({
   if (!session) {
     redirect(`/login?next=${encodeURIComponent(`/permits/${id}/edit`)}`);
   }
+
+  await expireStalePermits({ permitId: id });
 
   const [permit, plants] = await Promise.all([
     prisma.permit.findUnique({

@@ -6,6 +6,7 @@ import { PermitActionPanel } from "@/components/PermitActionPanel";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import { expireStalePermits } from "@/lib/expiry";
 import { canLogWork } from "@/lib/permissions";
 import {
   formatFieldValue,
@@ -55,6 +56,8 @@ async function PermitDetailContent({
   if (!session) {
     redirect(`/login?next=${encodeURIComponent(`/permits/${id}`)}`);
   }
+
+  await expireStalePermits({ permitId: id });
 
   const permit = await prisma.permit.findUnique({
     where: { id },

@@ -4,6 +4,7 @@ import type {
   Prisma,
   Role,
 } from "@/generated/prisma/client";
+import { expireStalePermits } from "@/lib/expiry";
 import { prisma } from "@/lib/prisma";
 
 const VALID_STATUSES = new Set<string>([
@@ -104,6 +105,8 @@ export async function queryFilteredPermits(
   filters: ParsedPermitFilters,
   session: { id: string; role: Role; assignedAreaId?: string | null },
 ) {
+  await expireStalePermits();
+
   const andConditions: Prisma.PermitWhereInput[] = [];
 
   if (filters.status) {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 const EXPIRING_SOON_MS = 2 * 60 * 60 * 1000;
 
@@ -26,8 +27,8 @@ function formatRemaining(ms: number, showSeconds: boolean): string {
 }
 
 /**
- * Browser-side live countdown for ACTIVE permits.
- * Display only: server-side persistence and transition to EXPIRED are enforced separately.
+ * Live countdown for ACTIVE permits. When the planned end elapses while a
+ * tab is open, triggers a single refresh so server-side lazy expiry commits EXPIRED.
  */
 export function PermitExpiryCountdown({
   plannedEndIso,
@@ -36,23 +37,35 @@ export function PermitExpiryCountdown({
   plannedEndIso: string;
   variant?: "compact" | "banner";
 }) {
+  const router = useRouter();
+  const refreshedOnExpiry = useRef(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
+  const endMs = new Date(plannedEndIso).getTime();
+
   useEffect(() => {
-    const initialTimer = window.setTimeout(() => {
-      setNowMs(Date.now());
-    }, 0);
-    const interval = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
+    const update = () => {
+      const current = Date.now();
+      setNowMs(current);
+      if (
+        !Number.isNaN(endMs) &&
+        current >= endMs &&
+        !refreshedOnExpiry.current
+      ) {
+        refreshedOnExpiry.current = true;
+        router.refresh();
+      }
+    };
+
+    const initialTimer = window.setTimeout(update, 0);
+    const interval = window.setInterval(update, 1000);
 
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, []);
+  }, [endMs, router]);
 
-  const endMs = new Date(plannedEndIso).getTime();
   if (Number.isNaN(endMs)) {
     return null;
   }
