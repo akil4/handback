@@ -81,8 +81,10 @@ const permitSelect = {
   suspendedAt: true,
   closedAt: true,
   completionNotes: true,
+  closerSignature: true,
   verifiedAt: true,
   verificationNotes: true,
+  verifierSignature: true,
   areaCleanConfirmed: true,
   rejectionReason: true,
   suspensionReason: true,
@@ -124,6 +126,7 @@ const permitSelect = {
       role: true,
       decision: true,
       comment: true,
+      signatureData: true,
       createdAt: true,
       approver: {
         select: { id: true, name: true, email: true, role: true },

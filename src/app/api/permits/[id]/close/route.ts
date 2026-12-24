@@ -6,6 +6,7 @@ import { expireStalePermits } from "@/lib/expiry";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canClosePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { optionalSignatureSchema } from "@/lib/signatures";
 import { assertTransition } from "@/lib/state-machine";
 
 const closeSchema = z.object({
@@ -14,6 +15,7 @@ const closeSchema = z.object({
     .trim()
     .min(5, "Provide completion notes (at least 5 characters).")
     .max(2000, "Completion notes cannot exceed 2000 characters."),
+  signatureData: optionalSignatureSchema,
 });
 
 export async function POST(
@@ -96,6 +98,7 @@ export async function POST(
         closedAt,
         closedById: session.id,
         completionNotes: parsed.data.completionNotes,
+        closerSignature: parsed.data.signatureData,
       },
     });
 
@@ -120,6 +123,7 @@ export async function POST(
         status: true,
         closedAt: true,
         completionNotes: true,
+        closerSignature: true,
         closedBy: {
           select: { id: true, name: true, email: true, role: true },
         },

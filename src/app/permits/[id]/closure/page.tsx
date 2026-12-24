@@ -46,8 +46,10 @@ async function ClosureContent({
       requesterId: true,
       closedAt: true,
       completionNotes: true,
+      closerSignature: true,
       verifiedAt: true,
       verificationNotes: true,
+      verifierSignature: true,
       areaCleanConfirmed: true,
       equipment: {
         select: {
@@ -153,9 +155,11 @@ async function ClosureContent({
         closedAt={permit.closedAt ? permit.closedAt.toISOString() : null}
         closedByName={permit.closedBy?.name ?? null}
         completionNotes={permit.completionNotes}
+        closerSignature={permit.closerSignature}
         verifiedAt={permit.verifiedAt ? permit.verifiedAt.toISOString() : null}
         verifiedByName={permit.verifiedBy?.name ?? null}
         verificationNotes={permit.verificationNotes}
+        verifierSignature={permit.verifierSignature}
         areaCleanConfirmed={permit.areaCleanConfirmed}
       />
 

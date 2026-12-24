@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canVerifyClosure } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { optionalSignatureSchema } from "@/lib/signatures";
 import { assertTransition } from "@/lib/state-machine";
 
 const verifySchema = z.object({
@@ -16,6 +17,7 @@ const verifySchema = z.object({
     .trim()
     .min(3, "Provide verification notes (at least 3 characters).")
     .max(2000, "Verification notes cannot exceed 2000 characters."),
+  signatureData: optionalSignatureSchema,
 });
 
 export async function POST(
@@ -99,6 +101,7 @@ export async function POST(
         verifiedAt,
         verifiedById: session.id,
         verificationNotes: parsed.data.verificationNotes,
+        verifierSignature: parsed.data.signatureData,
         areaCleanConfirmed: true,
       },
     });
@@ -124,6 +127,7 @@ export async function POST(
         status: true,
         verifiedAt: true,
         verificationNotes: true,
+        verifierSignature: true,
         areaCleanConfirmed: true,
         verifiedBy: {
           select: { id: true, name: true, email: true, role: true },

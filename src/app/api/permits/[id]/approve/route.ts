@@ -7,6 +7,7 @@ import { findPermitConflicts } from "@/lib/conflicts";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canApprovePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { optionalSignatureSchema } from "@/lib/signatures";
 import {
   assertTransition,
   getApprovalQuorumStatus,
@@ -16,6 +17,7 @@ import {
 const approveSchema = z.object({
   comment: z.string().trim().max(500).optional(),
   asRole: z.enum(["AREA_OWNER", "SAFETY_OFFICER"]).optional(),
+  signatureData: optionalSignatureSchema,
 });
 
 class WorkflowError extends Error {
@@ -150,12 +152,14 @@ export async function POST(
           role: recordedRole,
           decision: "APPROVED",
           comment: parsed.data.comment || null,
+          signatureData: parsed.data.signatureData,
         },
         select: {
           id: true,
           role: true,
           decision: true,
           comment: true,
+          signatureData: true,
           createdAt: true,
         },
       });

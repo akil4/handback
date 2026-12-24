@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SignaturePad } from "@/components/SignaturePad";
 
 function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
@@ -29,9 +30,11 @@ export function ClosurePanel({
   closedAt,
   closedByName,
   completionNotes,
+  closerSignature,
   verifiedAt,
   verifiedByName,
   verificationNotes,
+  verifierSignature,
   areaCleanConfirmed,
 }: {
   permitId: string;
@@ -43,15 +46,19 @@ export function ClosurePanel({
   closedAt: string | null;
   closedByName: string | null;
   completionNotes: string | null;
+  closerSignature: string | null;
   verifiedAt: string | null;
   verifiedByName: string | null;
   verificationNotes: string | null;
+  verifierSignature: string | null;
   areaCleanConfirmed: boolean;
 }) {
   const router = useRouter();
   const [closeNotes, setCloseNotes] = useState("");
+  const [closerSigInput, setCloserSigInput] = useState("");
   const [areaClean, setAreaClean] = useState(false);
   const [verifyNotes, setVerifyNotes] = useState("");
+  const [verifierSigInput, setVerifierSigInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<"close" | "verify" | null>(null);
 
@@ -67,7 +74,10 @@ export function ClosurePanel({
       const response = await fetch(`/api/permits/${permitId}/close`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ completionNotes: closeNotes }),
+        body: JSON.stringify({
+          completionNotes: closeNotes,
+          ...(closerSigInput ? { signatureData: closerSigInput } : {}),
+        }),
       });
 
       const data = (await response.json()) as { error?: string };
@@ -77,6 +87,7 @@ export function ClosurePanel({
       }
 
       setCloseNotes("");
+      setCloserSigInput("");
       router.refresh();
     } catch {
       setError("Network error while marking work complete.");
@@ -97,6 +108,7 @@ export function ClosurePanel({
         body: JSON.stringify({
           areaCleanConfirmed: areaClean,
           verificationNotes: verifyNotes,
+          ...(verifierSigInput ? { signatureData: verifierSigInput } : {}),
         }),
       });
 
@@ -107,6 +119,7 @@ export function ClosurePanel({
       }
 
       setVerifyNotes("");
+      setVerifierSigInput("");
       router.refresh();
     } catch {
       setError("Network error while verifying closure.");
@@ -245,6 +258,22 @@ export function ClosurePanel({
                     {completionNotes ?? "—"}
                   </dd>
                 </div>
+                {closerSignature &&
+                closerSignature.startsWith("data:image/png;base64,") ? (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-medium text-slate-500">
+                      Requester Signature
+                    </dt>
+                    <dd className="mt-1 inline-block rounded border border-slate-200 bg-white p-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={closerSignature}
+                        alt="Requester closure signature"
+                        className="h-16 w-auto"
+                      />
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             ) : canClose ? (
               <form onSubmit={handleCloseSubmit} className="space-y-4">
@@ -267,11 +296,15 @@ export function ClosurePanel({
                     className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20"
                   />
                 </div>
+                <SignaturePad
+                  label="Handback Signature (optional)"
+                  onChange={setCloserSigInput}
+                />
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="submit"
                     disabled={loading !== null}
-                    className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                    className="min-h-12 w-full rounded-lg bg-slate-900 px-5 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:min-h-0 sm:w-auto sm:px-4 sm:py-2 sm:text-sm"
                   >
                     {loading === "close"
                       ? "Closing permit..."
@@ -334,6 +367,22 @@ export function ClosurePanel({
                     {verificationNotes ?? "—"}
                   </dd>
                 </div>
+                {verifierSignature &&
+                verifierSignature.startsWith("data:image/png;base64,") ? (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-medium text-emerald-800">
+                      Safety Officer Signature
+                    </dt>
+                    <dd className="mt-1 inline-block rounded border border-emerald-200 bg-white p-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={verifierSignature}
+                        alt="Safety Officer verification signature"
+                        className="h-16 w-auto"
+                      />
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             ) : status === "ACTIVE" ? (
               <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -347,7 +396,7 @@ export function ClosurePanel({
                     type="checkbox"
                     checked={areaClean}
                     onChange={(e) => setAreaClean(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+                    className="mt-0.5 h-5 w-5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
                   />
                   <span>
                     I confirm the work area is clean, tools and debris are
@@ -376,11 +425,16 @@ export function ClosurePanel({
                   />
                 </div>
 
+                <SignaturePad
+                  label="Verification Signature (optional)"
+                  onChange={setVerifierSigInput}
+                />
+
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="submit"
                     disabled={loading !== null}
-                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                    className="min-h-12 w-full rounded-lg bg-emerald-700 px-5 py-3 text-base font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 sm:min-h-0 sm:w-auto sm:px-4 sm:py-2 sm:text-sm"
                   >
                     {loading === "verify"
                       ? "Verifying..."

@@ -6,11 +6,13 @@ import { ConflictBanner } from "@/components/ConflictBanner";
 import { ExtensionPanel } from "@/components/ExtensionPanel";
 import { PermitActionPanel } from "@/components/PermitActionPanel";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
+import { PermitQrBadge } from "@/components/PermitQrBadge";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
 import { findPermitConflicts } from "@/lib/conflicts";
 import { expireStalePermits } from "@/lib/expiry";
 import { canLogWork } from "@/lib/permissions";
+import { generatePermitQrDataUrl } from "@/lib/qr";
 import {
   formatFieldValue,
   getNestedValue,
@@ -139,6 +141,7 @@ async function PermitDetailContent({
           role: true,
           decision: true,
           comment: true,
+          signatureData: true,
           createdAt: true,
           approver: {
             select: { id: true, name: true, email: true },
@@ -184,6 +187,7 @@ async function PermitDetailContent({
 
   const typeDef = getPermitTypeDefinition(permit.type);
   const quorum = getApprovalQuorumStatus(permit.approvals);
+  const qrDataUrl = await generatePermitQrDataUrl(permit.id);
   const conflicts =
     permit.status === "REJECTED" ||
     permit.status === "EXPIRED" ||
@@ -449,6 +453,12 @@ async function PermitDetailContent({
         </div>
 
         <aside className="space-y-6">
+          <PermitQrBadge
+            permitId={permit.id}
+            permitNumber={permit.permitNumber}
+            qrDataUrl={qrDataUrl}
+          />
+
           {["ACTIVE", "CLOSED", "CLOSED_VERIFIED"].includes(permit.status) ? (
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
               <div className="flex items-center justify-between gap-2">
@@ -557,6 +567,17 @@ async function PermitDetailContent({
                     {entry.comment ? (
                       <p className="mt-2 text-slate-700">{entry.comment}</p>
                     ) : null}
+                    {entry.signatureData &&
+                    entry.signatureData.startsWith("data:image/png;base64,") ? (
+                      <div className="mt-2 inline-block rounded border border-slate-200 bg-white p-1">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={entry.signatureData}
+                          alt={`${entry.approver.name} signature`}
+                          className="h-10 w-auto"
+                        />
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -577,8 +598,8 @@ export default function PermitDetailPage({
 }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="border-b border-slate-200 bg-white print:hidden">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-amber-600 text-sm font-bold text-white">
               PTW
@@ -601,7 +622,7 @@ export default function PermitDetailPage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-10">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
         <Suspense
           fallback={
             <div className="rounded-xl border border-slate-200 bg-white px-6 py-10 text-sm text-slate-500">

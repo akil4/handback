@@ -135,9 +135,11 @@ model Permit {
   closedAt             DateTime?    @map("closed_at") @db.Timestamptz(6)
   closedById           String?      @map("closed_by_id")
   completionNotes      String?      @map("completion_notes")
+  closerSignature      String?      @map("closer_signature")
   verifiedAt           DateTime?    @map("verified_at") @db.Timestamptz(6)
   verifiedById         String?      @map("verified_by_id")
   verificationNotes    String?      @map("verification_notes")
+  verifierSignature    String?      @map("verifier_signature")
   areaCleanConfirmed   Boolean      @default(false) @map("area_clean_confirmed")
   rejectionReason      String?      @map("rejection_reason")
   suspensionReason     String?      @map("suspension_reason")
@@ -171,9 +173,10 @@ model PermitApproval {
   permitId   String           @map("permit_id")
   approverId String           @map("approver_id")
   role       Role
-  decision   ApprovalDecision
-  comment    String?
-  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  decision      ApprovalDecision
+  comment       String?
+  signatureData String?          @map("signature_data")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   permit   Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
   approver User   @relation(fields: [approverId], references: [id], onDelete: Restrict)
