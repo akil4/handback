@@ -5,8 +5,10 @@ import { PermitFilters } from "@/components/PermitFilters";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { formatRoleLabel, getSession } from "@/lib/auth";
 import { getConflictSeverityMap } from "@/lib/conflicts";
+import { expireStalePermits } from "@/lib/expiry";
 import {
   getAreaFilterOptions,
+  getDashboardSpotlight,
   parsePermitFilters,
   queryFilteredPermits,
 } from "@/lib/permit-queries";
@@ -73,9 +75,11 @@ async function PermitsListContent({
   };
 
   const parsedFilters = parsePermitFilters(rawValues);
-  const [permits, areas] = await Promise.all([
-    queryFilteredPermits(parsedFilters, session),
+  await expireStalePermits();
+  const [permits, areas, spotlight] = await Promise.all([
+    queryFilteredPermits(parsedFilters, session, { skipExpire: true }),
     getAreaFilterOptions(),
+    getDashboardSpotlight(session),
   ]);
   const conflictSeverityMap = await getConflictSeverityMap(
     permits.map((p) => ({
@@ -99,6 +103,95 @@ async function PermitsListContent({
         <p className="tabular-nums">
           {permits.length} {permits.length === 1 ? "permit" : "permits"} found
         </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/permits?status=ACTIVE"
+          className="rounded-xl border border-emerald-200 bg-white p-4 transition hover:border-emerald-300"
+        >
+          <div className="text-xs font-medium text-slate-600">
+            Active Permits
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-emerald-800 tabular-nums">
+            {spotlight.activeCount}
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            Live work currently authorized
+          </div>
+        </Link>
+
+        <div
+          className={`rounded-xl border p-4 ${
+            spotlight.expiringSoonPermits.length > 0
+              ? "border-amber-300 bg-amber-50"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="text-xs font-medium text-slate-700">
+            Expiring Within 2h
+          </div>
+          <div
+            className={`mt-1 text-2xl font-semibold tabular-nums ${
+              spotlight.expiringSoonPermits.length > 0
+                ? "text-amber-900"
+                : "text-slate-900"
+            }`}
+          >
+            {spotlight.expiringSoonPermits.length}
+          </div>
+          {spotlight.expiringSoonPermits.length > 0 ? (
+            <ul className="mt-1.5 space-y-0.5 text-[11px]">
+              {spotlight.expiringSoonPermits.slice(0, 2).map((item) => (
+                <li key={item.id} className="truncate">
+                  <Link
+                    href={`/permits/${item.id}`}
+                    className="font-mono font-semibold text-amber-950 hover:underline"
+                  >
+                    {item.permitNumber}
+                  </Link>{" "}
+                  <span className="text-amber-900">· {item.areaName}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-1 text-xs text-slate-500">
+              No active permits expiring soon
+            </div>
+          )}
+        </div>
+
+        <Link
+          href="/permits?myApprovals=true"
+          className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-slate-300"
+        >
+          <div className="text-xs font-medium text-slate-600">
+            Awaiting My Approval
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+            {spotlight.pendingMyApprovalCount}
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            {session.role === "REQUESTER"
+              ? "Approver roles only"
+              : "Pending sign-off in your scope"}
+          </div>
+        </Link>
+
+        <Link
+          href="/permits?status=CLOSED"
+          className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-slate-300"
+        >
+          <div className="text-xs font-medium text-slate-600">
+            Awaiting Handback Check
+          </div>
+          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+            {spotlight.awaitingVerificationCount}
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            Closed permits pending Safety verify
+          </div>
+        </Link>
       </div>
 
       <PermitFilters areas={areas} values={rawValues} />
@@ -263,6 +356,12 @@ export default function PermitsPage({
             </div>
           </Link>
           <div className="flex items-center gap-2">
+            <Link
+              href="/approvals"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Approvals
+            </Link>
             <Link
               href="/login"
               className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"

@@ -4,14 +4,29 @@ import { notFound, redirect } from "next/navigation";
 import { AuditTimeline } from "@/components/AuditTimeline";
 import { ConflictBanner } from "@/components/ConflictBanner";
 import { ExtensionPanel } from "@/components/ExtensionPanel";
-import { PermitActionPanel } from "@/components/PermitActionPanel";
+import {
+  PermitActionPanel,
+  type PermitAllowedActions,
+} from "@/components/PermitActionPanel";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { PermitQrBadge } from "@/components/PermitQrBadge";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
 import { findPermitConflicts } from "@/lib/conflicts";
 import { expireStalePermits } from "@/lib/expiry";
-import { canLogWork } from "@/lib/permissions";
+import {
+  canActivatePermit,
+  canApprovePermit,
+  canCancelPermit,
+  canClosePermit,
+  canEditPermit,
+  canLogWork,
+  canRejectPermit,
+  canResumePermit,
+  canSubmitPermit,
+  canSuspendPermit,
+  canVerifyClosure,
+} from "@/lib/permissions";
 import { generatePermitQrDataUrl } from "@/lib/qr";
 import {
   formatFieldValue,
@@ -23,6 +38,7 @@ import {
 import {
   formatRequiredRole,
   getApprovalQuorumStatus,
+  isTerminalStatus,
   REQUIRED_APPROVAL_ROLES,
 } from "@/lib/state-machine";
 import { prisma } from "@/lib/prisma";
@@ -202,10 +218,70 @@ async function PermitDetailContent({
           plannedEnd: permit.plannedEnd,
           excludePermitId: permit.id,
         });
-  const logPermission = canLogWork(session, {
+  const access = {
     requesterId: permit.requesterId,
     areaId: permit.equipment.areaId,
-  });
+  };
+  const logPermission = canLogWork(session, access);
+  const terminal = isTerminalStatus(permit.status);
+  const alreadyApprovedByActor = permit.approvals.some(
+    (entry) =>
+      entry.approverId === session.id && entry.decision === "APPROVED",
+  );
+  const actorRoleSlotFilled =
+    (session.role === "AREA_OWNER" || session.role === "SAFETY_OFFICER") &&
+    !quorum.missingRoles.includes(session.role);
+
+  const canApproveCheck = canApprovePermit(session, access);
+  const canRejectCheck = canRejectPermit(session, access);
+  const editableStatus =
+    permit.status === "DRAFT" ||
+    permit.status === "PENDING_APPROVAL" ||
+    permit.status === "APPROVED" ||
+    permit.status === "ACTIVE" ||
+    permit.status === "SUSPENDED";
+
+  const canApproveAction =
+    permit.status === "PENDING_APPROVAL" &&
+    canApproveCheck.ok &&
+    !alreadyApprovedByActor &&
+    !actorRoleSlotFilled;
+
+  let helperNotice: string | null = null;
+  if (permit.status === "PENDING_APPROVAL" && !canApproveAction) {
+    if (session.id === permit.requesterId) {
+      helperNotice =
+        "Self-approval is blocked. Waiting for independent Area Owner and Safety Officer sign-off.";
+    } else if (alreadyApprovedByActor) {
+      helperNotice =
+        "Your approval is recorded. A second independent approver must complete sign-off.";
+    } else if (actorRoleSlotFilled) {
+      helperNotice = `${formatRoleLabel(session.role)} approval is already recorded for this permit.`;
+    } else if (!canApproveCheck.ok) {
+      helperNotice = canApproveCheck.error;
+    }
+  } else if (permit.status === "CLOSED" && session.id === permit.requesterId) {
+    helperNotice =
+      "Self-verification is blocked. A Safety Officer or another Admin must verify closure.";
+  }
+
+  const allowedActions: PermitAllowedActions = {
+    canEdit: editableStatus && canEditPermit(session, access, permit.status).ok,
+    canSubmit:
+      permit.status === "DRAFT" && canSubmitPermit(session, access).ok,
+    canApprove: canApproveAction,
+    canReject: permit.status === "PENDING_APPROVAL" && canRejectCheck.ok,
+    canActivate:
+      permit.status === "APPROVED" && canActivatePermit(session, access).ok,
+    canSuspend: permit.status === "ACTIVE" && canSuspendPermit(session).ok,
+    canResume: permit.status === "SUSPENDED" && canResumePermit(session).ok,
+    canClose: permit.status === "ACTIVE" && canClosePermit(session, access).ok,
+    canVerify:
+      permit.status === "CLOSED" && canVerifyClosure(session, access).ok,
+    canCancel: !terminal && canCancelPermit(session, access).ok,
+    isTerminal: terminal,
+    helperNotice,
+  };
   const serializedWorkLogs = permit.workLogs.map((entry) => ({
     ...entry,
     recordedAt: entry.recordedAt.toISOString(),
@@ -301,7 +377,11 @@ async function PermitDetailContent({
         </div>
       ) : null}
 
-      <PermitActionPanel permitId={permit.id} status={permit.status} />
+      <PermitActionPanel
+        permitId={permit.id}
+        status={permit.status}
+        actions={allowedActions}
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

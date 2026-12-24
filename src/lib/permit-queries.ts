@@ -104,8 +104,11 @@ export const permitListSelect = {
 export async function queryFilteredPermits(
   filters: ParsedPermitFilters,
   session: { id: string; role: Role; assignedAreaId?: string | null },
+  options?: { skipExpire?: boolean },
 ) {
-  await expireStalePermits();
+  if (!options?.skipExpire) {
+    await expireStalePermits();
+  }
 
   const andConditions: Prisma.PermitWhereInput[] = [];
 
@@ -178,4 +181,78 @@ export async function getAreaFilterOptions() {
       plant: { select: { name: true } },
     },
   });
+}
+
+export interface DashboardSpotlight {
+  activeCount: number;
+  expiringSoonPermits: Array<{
+    id: string;
+    permitNumber: string;
+    title: string;
+    plannedEnd: Date;
+    areaName: string;
+  }>;
+  pendingMyApprovalCount: number;
+  awaitingVerificationCount: number;
+}
+
+export async function getDashboardSpotlight(session: {
+  id: string;
+  role: Role;
+  assignedAreaId?: string | null;
+}): Promise<DashboardSpotlight> {
+  const now = new Date();
+  const inTwoHours = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+
+  const pendingWhere: Prisma.PermitWhereInput =
+    session.role === "REQUESTER"
+      ? { id: "__none__" }
+      : {
+          status: "PENDING_APPROVAL",
+          requesterId: { not: session.id },
+          ...(session.role === "AREA_OWNER"
+            ? { equipment: { areaId: session.assignedAreaId ?? "__none__" } }
+            : {}),
+        };
+
+  const [
+    activeCount,
+    expiringSoonPermits,
+    pendingMyApprovalCount,
+    awaitingVerificationCount,
+  ] = await Promise.all([
+    prisma.permit.count({
+      where: { status: "ACTIVE", plannedEnd: { gt: now } },
+    }),
+    prisma.permit.findMany({
+      where: {
+        status: "ACTIVE",
+        plannedEnd: { gt: now, lte: inTwoHours },
+      },
+      orderBy: { plannedEnd: "asc" },
+      take: 5,
+      select: {
+        id: true,
+        permitNumber: true,
+        title: true,
+        plannedEnd: true,
+        equipment: { select: { area: { select: { name: true } } } },
+      },
+    }),
+    prisma.permit.count({ where: pendingWhere }),
+    prisma.permit.count({ where: { status: "CLOSED" } }),
+  ]);
+
+  return {
+    activeCount,
+    expiringSoonPermits: expiringSoonPermits.map((row) => ({
+      id: row.id,
+      permitNumber: row.permitNumber,
+      title: row.title,
+      plannedEnd: row.plannedEnd,
+      areaName: row.equipment.area.name,
+    })),
+    pendingMyApprovalCount,
+    awaitingVerificationCount,
+  };
 }
