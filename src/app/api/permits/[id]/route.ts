@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PermitStatus } from "@/generated/prisma/client";
 import { computePermitFieldDiffs, writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import { expireStalePermits } from "@/lib/expiry";
 import { canEditPermit } from "@/lib/permissions";
 import {
@@ -184,7 +185,22 @@ export async function GET(
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  return NextResponse.json({ permit }, { status: 200 });
+  const conflicts =
+    permit.status === "REJECTED" ||
+    permit.status === "EXPIRED" ||
+    permit.status === "CLOSED" ||
+    permit.status === "CLOSED_VERIFIED" ||
+    permit.status === "CANCELLED"
+      ? []
+      : await findPermitConflicts({
+          type: permit.type,
+          areaId: permit.equipment.area.id,
+          plannedStart: permit.plannedStart,
+          plannedEnd: permit.plannedEnd,
+          excludePermitId: permit.id,
+        });
+
+  return NextResponse.json({ permit, conflicts }, { status: 200 });
 }
 
 export async function PATCH(
@@ -355,7 +371,15 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json({ permit: updated }, { status: 200 });
+    const conflicts = await findPermitConflicts({
+      type: updated.type,
+      areaId: updated.equipment.area.id,
+      plannedStart: updated.plannedStart,
+      plannedEnd: updated.plannedEnd,
+      excludePermitId: updated.id,
+    });
+
+    return NextResponse.json({ permit: updated, conflicts }, { status: 200 });
   }
 
   const reasonParsed = editReasonSchema.safeParse(body.editReason);
@@ -446,8 +470,16 @@ export async function PATCH(
     );
   }
 
+  const conflicts = await findPermitConflicts({
+    type: updated.type,
+    areaId: updated.equipment.area.id,
+    plannedStart: updated.plannedStart,
+    plannedEnd: updated.plannedEnd,
+    excludePermitId: updated.id,
+  });
+
   return NextResponse.json(
-    { permit: updated, changesLogged: diffs.length },
+    { permit: updated, changesLogged: diffs.length, conflicts },
     { status: 200 },
   );
 }

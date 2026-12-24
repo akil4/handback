@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AuditTimeline } from "@/components/AuditTimeline";
+import { ConflictBanner } from "@/components/ConflictBanner";
 import { ExtensionPanel } from "@/components/ExtensionPanel";
 import { PermitActionPanel } from "@/components/PermitActionPanel";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { WorkLogPanel } from "@/components/WorkLogPanel";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import { expireStalePermits } from "@/lib/expiry";
 import { canLogWork } from "@/lib/permissions";
 import {
@@ -182,6 +184,20 @@ async function PermitDetailContent({
 
   const typeDef = getPermitTypeDefinition(permit.type);
   const quorum = getApprovalQuorumStatus(permit.approvals);
+  const conflicts =
+    permit.status === "REJECTED" ||
+    permit.status === "EXPIRED" ||
+    permit.status === "CLOSED" ||
+    permit.status === "CLOSED_VERIFIED" ||
+    permit.status === "CANCELLED"
+      ? []
+      : await findPermitConflicts({
+          type: permit.type,
+          areaId: permit.equipment.areaId,
+          plannedStart: permit.plannedStart,
+          plannedEnd: permit.plannedEnd,
+          excludePermitId: permit.id,
+        });
   const logPermission = canLogWork(session, {
     requesterId: permit.requesterId,
     areaId: permit.equipment.areaId,
@@ -257,6 +273,8 @@ async function PermitDetailContent({
           variant="banner"
         />
       ) : null}
+
+      <ConflictBanner conflicts={conflicts} />
 
       {permit.rejectionReason ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

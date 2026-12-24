@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { PermitType } from "@/generated/prisma/client";
 import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import {
   parsePermitFilters,
   queryFilteredPermits,
@@ -192,5 +193,13 @@ export async function POST(request: NextRequest) {
     return permit;
   });
 
-  return NextResponse.json({ permit: created }, { status: 201 });
+  const conflicts = await findPermitConflicts({
+    type: created.type,
+    areaId: created.equipment.area.id,
+    plannedStart: created.plannedStart,
+    plannedEnd: created.plannedEnd,
+    excludePermitId: created.id,
+  });
+
+  return NextResponse.json({ permit: created, conflicts }, { status: 201 });
 }

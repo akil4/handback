@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { PermitFilters } from "@/components/PermitFilters";
 import { PermitExpiryCountdown } from "@/components/PermitExpiryCountdown";
 import { formatRoleLabel, getSession } from "@/lib/auth";
+import { getConflictSeverityMap } from "@/lib/conflicts";
 import {
   getAreaFilterOptions,
   parsePermitFilters,
@@ -76,6 +77,16 @@ async function PermitsListContent({
     queryFilteredPermits(parsedFilters, session),
     getAreaFilterOptions(),
   ]);
+  const conflictSeverityMap = await getConflictSeverityMap(
+    permits.map((p) => ({
+      id: p.id,
+      type: p.type,
+      status: p.status,
+      plannedStart: p.plannedStart,
+      plannedEnd: p.plannedEnd,
+      areaId: p.equipment.area.id,
+    })),
+  );
 
   return (
     <div className="space-y-5">
@@ -134,6 +145,7 @@ async function PermitsListContent({
                   permit.status === "DRAFT" &&
                   (permit.requesterId === session.id ||
                     session.role === "ADMIN");
+                const conflictSeverity = conflictSeverityMap.get(permit.id);
                 return (
                   <tr key={permit.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3.5">
@@ -177,6 +189,21 @@ async function PermitsListContent({
                       >
                         {permit.status.replaceAll("_", " ")}
                       </span>
+                      {conflictSeverity ? (
+                        <div className="mt-1">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              conflictSeverity === "BLOCKING"
+                                ? "bg-red-100 text-red-800"
+                                : "bg-amber-100 text-amber-900"
+                            }`}
+                          >
+                            {conflictSeverity === "BLOCKING"
+                              ? "SIMOPS Conflict"
+                              : "Overlap Warning"}
+                          </span>
+                        </div>
+                      ) : null}
                       {permit.status === "ACTIVE" ? (
                         <PermitExpiryCountdown
                           plannedEndIso={permit.plannedEnd.toISOString()}

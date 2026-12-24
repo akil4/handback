@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import { expireStalePermits } from "@/lib/expiry";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canResumePermit } from "@/lib/permissions";
@@ -25,14 +26,17 @@ export async function POST(
   }
 
   const { id } = await context.params;
-  await expireStalePermits({ permitId: id });
+  await expireStalePermits();
   const permit = await prisma.permit.findUnique({
     where: { id },
     select: {
       id: true,
       permitNumber: true,
+      type: true,
       status: true,
+      plannedStart: true,
       plannedEnd: true,
+      equipment: { select: { areaId: true } },
       requester: { select: { email: true } },
     },
   });
@@ -64,6 +68,25 @@ export async function POST(
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    const blockingConflicts = await findPermitConflicts(
+      {
+        type: permit.type,
+        areaId: permit.equipment.areaId,
+        plannedStart: permit.plannedStart,
+        plannedEnd: permit.plannedEnd,
+        excludePermitId: permit.id,
+        statuses: ["ACTIVE", "SUSPENDED"],
+      },
+      tx,
+    );
+    if (blockingConflicts.length > 0) {
+      const first = blockingConflicts[0];
+      return {
+        conflictError: `SIMOPS conflict: cannot resume ${permit.permitNumber} while ${first.permitNumber} (${first.type.replaceAll("_", " ")}, ${first.status}) overlaps in ${first.areaName} (${first.equipmentTag}).`,
+        conflicts: blockingConflicts,
+      };
+    }
+
     const updated = await tx.permit.updateMany({
       where: { id: permit.id, status: "SUSPENDED" },
       data: {
@@ -84,15 +107,23 @@ export async function POST(
       toValue: "ACTIVE",
     });
 
-    return tx.permit.findUnique({
+    const resumed = await tx.permit.findUnique({
       where: { id: permit.id },
       select: { id: true, permitNumber: true, status: true },
     });
+    return { permit: resumed };
   });
 
   if (!result) {
     return NextResponse.json(
       { error: "Permit state changed concurrently. Refresh and try again." },
+      { status: 409 },
+    );
+  }
+
+  if ("conflictError" in result) {
+    return NextResponse.json(
+      { error: result.conflictError, conflicts: result.conflicts },
       { status: 409 },
     );
   }
@@ -104,5 +135,5 @@ export async function POST(
     summary: `Resumed by ${session.name}. Work may continue inside valid window.`,
   });
 
-  return NextResponse.json({ permit: result }, { status: 200 });
+  return NextResponse.json({ permit: result.permit }, { status: 200 });
 }

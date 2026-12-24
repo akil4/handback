@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import { expireStalePermits } from "@/lib/expiry";
 import {
   formatExtensionDuration,
@@ -54,8 +55,10 @@ export async function POST(
         select: {
           id: true,
           permitNumber: true,
+          type: true,
           status: true,
           requesterId: true,
+          plannedStart: true,
           plannedEnd: true,
           extensionCount: true,
           requester: { select: { email: true } },
@@ -175,6 +178,25 @@ export async function POST(
       }
 
       if (parsed.data.decision === "APPROVED") {
+        const blockingConflicts = await findPermitConflicts(
+          {
+            type: extension.permit.type,
+            areaId: extension.permit.equipment.areaId,
+            plannedStart: extension.permit.plannedStart,
+            plannedEnd: extension.requestedEnd,
+            excludePermitId: id,
+            now,
+            statuses: ["ACTIVE", "SUSPENDED"],
+          },
+          tx,
+        );
+        if (blockingConflicts.length > 0) {
+          const first = blockingConflicts[0];
+          throw new ExtensionConflictError(
+            `SIMOPS conflict: extending ${extension.permit.permitNumber} overlaps live permit ${first.permitNumber} (${first.type.replaceAll("_", " ")}, ${first.status}) in ${first.areaName}.`,
+          );
+        }
+
         const updatedPermit = await tx.permit.updateMany({
           where: {
             id,

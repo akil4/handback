@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PermitStatus } from "@/generated/prisma/client";
 import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canApprovePermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -67,7 +68,10 @@ export async function POST(
         select: {
           id: true,
           permitNumber: true,
+          type: true,
           status: true,
+          plannedStart: true,
+          plannedEnd: true,
           requesterId: true,
           requester: { select: { email: true } },
           equipment: { select: { areaId: true } },
@@ -195,6 +199,10 @@ export async function POST(
 
       return {
         requesterEmail: permit.requester.email,
+        areaId: permit.equipment.areaId,
+        type: permit.type,
+        plannedStart: permit.plannedStart,
+        plannedEnd: permit.plannedEnd,
         permit: {
           id: permit.id,
           permitNumber: permit.permitNumber,
@@ -203,6 +211,14 @@ export async function POST(
         approval,
         quorum: nextQuorum,
       };
+    });
+
+    const conflicts = await findPermitConflicts({
+      type: outcome.type,
+      areaId: outcome.areaId,
+      plannedStart: outcome.plannedStart,
+      plannedEnd: outcome.plannedEnd,
+      excludePermitId: outcome.permit.id,
     });
 
     notifyPermitEvent({
@@ -223,6 +239,7 @@ export async function POST(
         permit: outcome.permit,
         approval: outcome.approval,
         quorum: outcome.quorum,
+        conflicts,
       },
       { status: 200 },
     );

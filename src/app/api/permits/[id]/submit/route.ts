@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { findPermitConflicts } from "@/lib/conflicts";
 import { notifyPermitEvent } from "@/lib/notifications";
 import { canSubmitPermit } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +25,10 @@ export async function POST(
     select: {
       id: true,
       permitNumber: true,
+      type: true,
       status: true,
+      plannedStart: true,
+      plannedEnd: true,
       requesterId: true,
       equipment: { select: { areaId: true, area: { select: { name: true } } } },
     },
@@ -84,5 +88,13 @@ export async function POST(
     summary: `Submitted by ${session.name} for approval.`,
   });
 
-  return NextResponse.json({ permit: result }, { status: 200 });
+  const conflicts = await findPermitConflicts({
+    type: permit.type,
+    areaId: permit.equipment.areaId,
+    plannedStart: permit.plannedStart,
+    plannedEnd: permit.plannedEnd,
+    excludePermitId: permit.id,
+  });
+
+  return NextResponse.json({ permit: result, conflicts }, { status: 200 });
 }

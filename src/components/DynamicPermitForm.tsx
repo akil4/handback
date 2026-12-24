@@ -2,7 +2,9 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ConflictBanner } from "@/components/ConflictBanner";
 import type { PlantOption } from "@/lib/assets";
+import type { PermitConflict } from "@/lib/conflict-utils";
 import {
   buildTypeDataPayload,
   commonPermitSchema,
@@ -234,6 +236,9 @@ export function DynamicPermitForm({
 
   const [error, setError] = useState<string | null>(null);
   const [editReason, setEditReason] = useState("");
+  const [previewConflicts, setPreviewConflicts] = useState<PermitConflict[]>(
+    [],
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isPostSubmission = Boolean(
@@ -292,14 +297,50 @@ export function DynamicPermitForm({
     return null;
   }
 
-  function handleNext() {
+  async function handleNext() {
     const stepError = validateStep(step);
     if (stepError) {
       setError(stepError);
       return;
     }
     setError(null);
-    setStep((prev) => Math.min(prev + 1, STEPS.length - 1));
+    const nextStep = Math.min(step + 1, STEPS.length - 1);
+    setStep(nextStep);
+
+    if (
+      nextStep === 3 &&
+      equipmentId &&
+      plannedStart &&
+      plannedEnd
+    ) {
+      try {
+        const startIso = isPostSubmission
+          ? (initialDraft?.plannedStartIso ??
+            new Date(plannedStart).toISOString())
+          : new Date(plannedStart).toISOString();
+        const endIso = isPostSubmission
+          ? (initialDraft?.plannedEndIso ?? new Date(plannedEnd).toISOString())
+          : new Date(plannedEnd).toISOString();
+        const params = new URLSearchParams({
+          type: activeDef.type,
+          equipmentId,
+          plannedStart: startIso,
+          plannedEnd: endIso,
+        });
+        if (initialDraft?.id) {
+          params.set("excludeId", initialDraft.id);
+        }
+        const res = await fetch(`/api/permits/conflicts?${params.toString()}`);
+        if (res.ok) {
+          const data = (await res.json()) as { conflicts?: PermitConflict[] };
+          setPreviewConflicts(data.conflicts ?? []);
+        } else {
+          setPreviewConflicts([]);
+        }
+      } catch {
+        setPreviewConflicts([]);
+      }
+    }
   }
 
   function handleAddCustomPrecaution() {
@@ -873,6 +914,11 @@ export function DynamicPermitForm({
                 )}
               </p>
             </div>
+
+            <ConflictBanner
+              conflicts={previewConflicts}
+              heading="Potential conflict with another permit in this area"
+            />
 
             <dl className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
               <div>
