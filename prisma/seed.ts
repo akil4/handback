@@ -10,13 +10,16 @@ import {
   PrismaClient,
   Role,
 } from "../src/generated/prisma/client";
+import { normalizePostgresUrl } from "../src/lib/db-url";
 
-const connectionString =
+const rawConnectionString =
   process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 
-if (!connectionString) {
+if (!rawConnectionString) {
   throw new Error("DATABASE_URL or DATABASE_URL_UNPOOLED must be set.");
 }
+
+const connectionString = normalizePostgresUrl(rawConnectionString);
 
 const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);

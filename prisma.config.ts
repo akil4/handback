@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { defineConfig, env } from "prisma/config";
+import { normalizePostgresUrl } from "./src/lib/db-url";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -9,6 +10,8 @@ export default defineConfig({
   },
   datasource: {
     // Use the direct (unpooled) Neon connection for migrations when available.
-    url: process.env.DATABASE_URL_UNPOOLED || env("DATABASE_URL"),
+    url: normalizePostgresUrl(
+      process.env.DATABASE_URL_UNPOOLED || env("DATABASE_URL"),
+    ),
   },
 });
