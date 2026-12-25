@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Opmaint CMMS — Permit to Work",
+  title: "Handback — Permit to Work",
   description:
     "Safety-critical Permit to Work (PTW) authorization and lifecycle module for plant maintenance operations.",
 };

@@ -4,10 +4,10 @@ import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 const DEMO_ACCOUNTS = [
-  { label: "Requester", email: "requester@opmaint.demo" },
-  { label: "Area Owner", email: "areaowner@opmaint.demo" },
-  { label: "Safety Officer", email: "safety@opmaint.demo" },
-  { label: "Admin", email: "admin@opmaint.demo" },
+  { label: "Requester", email: "requester@handback.demo" },
+  { label: "Area Owner", email: "areaowner@handback.demo" },
+  { label: "Safety Officer", email: "safety@handback.demo" },
+  { label: "Admin", email: "admin@handback.demo" },
 ] as const;
 
 function getSafeRedirectPath(rawNext: string | null): string {
@@ -72,7 +72,7 @@ export function LoginForm() {
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@opmaint.demo"
+            placeholder="you@handback.demo"
             className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20"
           />
         </div>

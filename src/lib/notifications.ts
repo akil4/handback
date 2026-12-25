@@ -21,7 +21,7 @@ export interface NotificationPayload {
 }
 
 /**
- * Out-of-scope email/SMS/push delivery stub per spec.
+ * Log-only notification stub. Swap in an email, SMS, or push provider for live alerts.
  * Logs intended recipients without dispatching external messages.
  */
 export function notifyPermitEvent(payload: NotificationPayload): void {

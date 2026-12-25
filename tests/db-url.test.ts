@@ -27,7 +27,7 @@ describe("normalizePostgresUrl", () => {
       "postgresql://user:pass@host/db?uselibpqcompat=true&sslmode=require";
     expect(normalizePostgresUrl(compat)).toBe(compat);
 
-    const local = "postgresql://postgres:postgres@localhost:5432/opmaint_ptw";
+    const local = "postgresql://postgres:postgres@localhost:5432/handback_ptw";
     expect(normalizePostgresUrl(local)).toBe(local);
 
     const verified = "postgresql://user:pass@host/db?sslmode=verify-full";

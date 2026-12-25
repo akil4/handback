@@ -194,7 +194,7 @@ export default function PermitClosurePage({
             </span>
             <div>
               <h1 className="text-base font-semibold tracking-tight text-slate-900">
-                Opmaint CMMS
+                Handback
               </h1>
               <p className="text-xs text-slate-500">
                 Permit to Work Safety Module

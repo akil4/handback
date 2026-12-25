@@ -12,7 +12,7 @@ export default function LoginPage() {
           </span>
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-slate-900">
-              Opmaint CMMS
+              Handback
             </h1>
             <p className="text-xs text-slate-500">
               Permit to Work — Sign in to continue

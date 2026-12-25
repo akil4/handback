@@ -1,6 +1,6 @@
-# Opmaint CMMS — Permit to Work (PTW) Module
+# Handback — Permit to Work (PTW) Management
 
-A Permit to Work safety workflow module for industrial plant maintenance operations, built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, **Prisma 7**, and **PostgreSQL (Neon)**.
+**Handback** is a digital Permit to Work workflow for industrial maintenance teams. Paper permit books make it easy to miss overlapping high-risk jobs, forget expired windows, or hand equipment back without verifying the area is safe. Handback models the full safety lifecycle—from draft creation and dual-role sign-off to live SIMOPS conflict detection, automatic expiry, and two-step verified handback—on top of PostgreSQL.
 
 > **Live Demo:** https://handback-sable.vercel.app
 
@@ -8,25 +8,25 @@ A Permit to Work safety workflow module for industrial plant maintenance operati
 
 ## Core Features
 
-- **4 permit types on a shared schema registry (`src/lib/permit-registry.ts`):** `HOT_WORK`, `CONFINED_SPACE`, `WORKING_AT_HEIGHT`, and `LOTO` share one `Permit` table, one multi-step dynamic form (`DynamicPermitForm.tsx`), and one Zod validation pipeline. A 5th type (e.g., `EXCAVATION`) can be added by registering a new definition—no migration or workflow rewrite required.
+- **Extensible permit registry (`src/lib/permit-registry.ts`):** `HOT_WORK`, `CONFINED_SPACE`, `WORKING_AT_HEIGHT`, and `LOTO` share one `Permit` table, one multi-step dynamic form (`DynamicPermitForm.tsx`), and one Zod validation pipeline. Adding a new permit type (such as `EXCAVATION`) only requires registering a new definition—no migration or workflow rewrite.
 - **Backend-enforced state machine (`src/lib/state-machine.ts`):**
   - `DRAFT → PENDING_APPROVAL → APPROVED → ACTIVE → SUSPENDED ↔ ACTIVE`
   - `PENDING_APPROVAL → REJECTED`, `APPROVED / ACTIVE / SUSPENDED → EXPIRED`, `ACTIVE → CLOSED → CLOSED_VERIFIED`, non-terminal → `CANCELLED`
-  - Requires **two distinct approvers** (`AREA_OWNER` + `SAFETY_OFFICER`) before activation, blocks activation before `plannedStart` or after `plannedEnd`, rejects illegal transitions server-side (`409`), and uses atomic `updateMany` checks against concurrent writes.
-- **RBAC & separation of duties (`src/lib/permissions.ts`):**
+  - Requires **two distinct approvers** (`AREA_OWNER` + `SAFETY_OFFICER`) before activation, blocks activation outside `[plannedStart, plannedEnd)`, rejects illegal transitions server-side (`409`), and guards writes with atomic `updateMany` checks.
+- **Role-based access & separation of duties (`src/lib/permissions.ts`):**
   - 4 roles: `REQUESTER`, `AREA_OWNER` (scoped to assigned area), `SAFETY_OFFICER`, and `ADMIN`.
-  - **No self-approval for anyone** (including `ADMIN`) on approvals, rejections, extension decisions, or Step 2 closure verification—including blocking an `ADMIN` who closed Step 1 from verifying Step 2.
+  - **No self-approval** for any role (including `ADMIN`) on approvals, rejections, extension decisions, or Step 2 closure verification—including blocking an `ADMIN` who closed Step 1 from verifying Step 2.
   - Disallowed workflow buttons are hidden in the UI (`PermitActionPanel.tsx`) and enforced independently on every API route.
 - **Immutable audit timeline (`src/lib/audit.ts`, `AuditTimeline.tsx`):**
-  - Records creation, state transitions, approvals, rejections, work logs, extensions, auto-expiry (`System · Auto-Expiry` with nullable `actor_id`), and **per-field diffs** (`old → new` + mandatory reason) for post-submission edits.
+  - Logs creation, state transitions, approvals, rejections, work logs, extensions, auto-expiry (`System · Auto-Expiry` with nullable `actor_id`), and **per-field diffs** (`old → new` + mandatory reason) for post-submission edits.
   - Location and planned validity window are locked after submission so area scope and extension caps cannot be bypassed via `PATCH`.
 - **Two-step closure & active-only work logs:**
   - `ACTIVE → CLOSED` (requester/`ADMIN` completion notes + optional signature) followed by `CLOSED → CLOSED_VERIFIED` (independent Safety Officer/`ADMIN` area-clean checklist + optional signature).
   - Work logs (`ENTRY`, `EXIT`, `WORK_NOTE`) are rejected (`409`) unless the permit is `ACTIVE` and within its validity window.
-- **Real expiry (works with browser closed):**
+- **Real expiry (works even when tabs are closed):**
   - Live browser countdown (`<2h` **Expiring Soon** badge) plus server-side lazy `expireStalePermits()` enforcement on reads and mutations, and an authenticated `/api/cron/expire` sweep (`vercel.json`). `EXPIRED` is terminal and never reactivates.
 - **Capped extensions (`src/lib/extensions.ts`):**
-  - Up to **2 approved extensions per permit**, **15m–4h** per request, one `PENDING` request at a time, approved by a non-self `SAFETY_OFFICER` or `ADMIN`.
+  - Up to **2 approved extensions per permit**, **15m–4h** per request, one `PENDING` request at a time, reviewed by a non-self `SAFETY_OFFICER` or `ADMIN`.
 - **SIMOPS conflict detection (`src/lib/conflicts.ts`):**
   - Flags overlapping `HOT_WORK` ↔ `CONFINED_SPACE` permits in the same plant area during form review, on `/permits` list badges, and on `/permits/[id]` banners.
   - Hard-blocks (`409`) activating, resuming, or extending a permit into a live (`ACTIVE`/`SUSPENDED`) conflicting permit in the same area.
@@ -48,41 +48,41 @@ A Permit to Work safety workflow module for industrial plant maintenance operati
 
 ---
 
-## Clean-Machine Local Setup
+## Local Setup
 
 ### Prerequisites
-- Node.js `22+` (developed on `26.13.0`)
-- PostgreSQL 15+ (either local via Docker Desktop or a Neon project)
+- Node.js `22+`
+- PostgreSQL 15+ (local via Docker Desktop or a Neon database)
 
 ### Steps
-1. **Install dependencies** (automatically runs `prisma generate` via `postinstall`):
+1. **Install dependencies** (runs `prisma generate` automatically via `postinstall`):
    ```bash
    npm install
    ```
 2. **Configure environment variables:**
-   Copy `.env.example` to `.env` and fill in the values:
+   Copy `.env.example` to `.env` and fill in:
    - `DATABASE_URL` — pooled Postgres URL (or local Docker URL)
    - `DATABASE_URL_UNPOOLED` — optional direct Postgres URL for Prisma Migrate on Neon
-   - `JWT_SECRET` — long random signing secret for session cookies
+   - `JWT_SECRET` — long random secret for session cookie signing
    - `CRON_SECRET` — shared Bearer secret for `/api/cron/expire`
 3. **Start Postgres** (if using local Docker):
    ```bash
    docker compose up -d
    ```
-4. **Apply migrations & seed demo data** (idempotent—safe to re-run):
+4. **Apply migrations & seed sample data** (idempotent—safe to re-run):
    ```bash
    npm run db:migrate
    npm run db:seed
    ```
-5. **Run locally:**
+5. **Start the dev server:**
    ```bash
    npm run dev
    ```
    Open `http://localhost:3000`.
 
-### Verification Commands
+### Checks
 ```bash
-npm test         # Vitest unit tests (state machine, RBAC, conflicts, extensions, signatures, extensibility)
+npm test         # Vitest unit tests
 npm run lint     # ESLint
 npm run build    # prisma generate && next build
 ```
@@ -91,19 +91,19 @@ npm run build    # prisma generate && next build
 
 ## Demo Accounts
 
-All demo users share the password **`demo1234`**:
+All seeded accounts share the password **`demo1234`**:
 
 | Role | Name | Email | Scope |
 | --- | --- | --- | --- |
-| `REQUESTER` | Ravi Kumar | `requester@opmaint.demo` | Creates, edits, activates, closes own permits |
-| `AREA_OWNER` | Meera Nair | `areaowner@opmaint.demo` | Assigned to **Boiler Bay** (Chennai Plant 1) only |
-| `SAFETY_OFFICER` | Arjun Menon | `safety@opmaint.demo` | Approves, suspends/resumes, decides extensions, verifies closure |
-| `ADMIN` | Priya Sharma | `admin@opmaint.demo` | Full oversight (still blocked from self-approval & self-verification) |
+| `REQUESTER` | Ravi Kumar | `requester@handback.demo` | Creates, edits, activates, closes own permits |
+| `AREA_OWNER` | Meera Nair | `areaowner@handback.demo` | Assigned to **Boiler Bay** (Chennai Plant 1) only |
+| `SAFETY_OFFICER` | Arjun Menon | `safety@handback.demo` | Approves, suspends/resumes, decides extensions, verifies closure |
+| `ADMIN` | Priya Sharma | `admin@handback.demo` | Full oversight (still blocked from self-approval & self-verification) |
 
-### Suggested Walkthrough (Seeded Data)
-`npm run db:seed` creates **2 plants, 4 areas, 6 equipment items, 4 users, and 10 permits covering all 10 statuses**:
-- **`PTW-2026-0001` (`ACTIVE`, `HOT_WORK`, Boiler Bay):** Expires in **+75m** (*Expiring Within 2h* spotlight), includes work logs and a `PENDING` `+2h` extension request for the Safety Officer.
-- **`PTW-2026-0002` (`DRAFT`, `CONFINED_SPACE`, Tank Farm):** Ready to edit via the adaptive multi-step form and submit.
+### Exploring the Seeded Scenarios
+`npm run db:seed` populates **2 plants, 4 areas, 6 equipment items, 4 users, and 10 permits across all 10 statuses**:
+- **`PTW-2026-0001` (`ACTIVE`, `HOT_WORK`, Boiler Bay):** Expires in **+75m** (*Expiring Within 2h* spotlight), includes work logs and a `PENDING` `+2h` extension request.
+- **`PTW-2026-0002` (`DRAFT`, `CONFINED_SPACE`, Tank Farm):** Ready to edit in the multi-step form and submit.
 - **`PTW-2026-0003` (`PENDING_APPROVAL`, `CONFINED_SPACE`, Boiler Bay):** Overlaps `PTW-2026-0001` (live **SIMOPS Conflict** warning and visible in `/approvals`).
 - **`PTW-2026-0004` (`APPROVED`, `LOTO`, Substation Bay):** Planned start is **+2h** (demonstrates early-activation rejection).
 - **`PTW-2026-0005` (`SUSPENDED`, `WORKING_AT_HEIGHT`, Boiler Bay):** High-wind pause showing the suspended countdown banner.
@@ -115,7 +115,7 @@ All demo users share the password **`demo1234`**:
 
 ---
 
-## Key Screens & Routes
+## Routes
 
 | Route | Purpose |
 | --- | --- |
@@ -135,25 +135,15 @@ All demo users share the password **`demo1234`**:
 
 1. **Shared entity + schema registry over per-type tables:** Storing type-specific safety payloads in `permits.type_data` validated by Zod schemas in `src/lib/permit-registry.ts` keeps core workflow, queries, audit diffs, and dynamic form rendering unchanged when adding a new permit type.
    ```ts
-   // Adding a 5th type (verified in tests/permit-extensibility.test.ts):
+   // Adding a 5th type (covered by tests/permit-extensibility.test.ts):
    const registry = createPermitRegistry(listPermitTypes());
    registerPermitType(registry, excavationDefinition);
    ```
-2. **Nullable `audit_logs.actor_id` for system events:** Automated expiry events record `actorId: null` and render as `System · Auto-Expiry` rather than misattributing system actions to a human user or adding a fake account.
-3. **Lazy expiry + daily cron (`vercel.json`):** Vercel Hobby limits cron frequency to once daily (`0 0 * * *`), so `expireStalePermits()` runs lazily on reads and mutations for real-time enforcement while `/api/cron/expire` sweeps idle databases (and can be pinged every 5 minutes on Vercel Pro or via an external scheduler).
+2. **Nullable `audit_logs.actor_id` for system events:** Automated expiry events record `actorId: null` and render as `System · Auto-Expiry` rather than misattributing system actions to a user account.
+3. **Lazy expiry + daily cron (`vercel.json`):** Vercel Hobby limits cron frequency to once daily (`0 0 * * *`), so `expireStalePermits()` runs lazily on reads and mutations for real-time enforcement while `/api/cron/expire` sweeps idle databases (and can be pinged every 5 minutes on Pro plans or via an external scheduler).
 4. **Client/Proxy boundary splits:** Pure helpers live in `src/lib/conflict-utils.ts` and `src/lib/session-constants.ts` so Prisma/`pg` never leak into Client Components or Next.js 16 `src/proxy.ts`.
 5. **Strict TLS normalization (`src/lib/db-url.ts`):** Upgrades legacy `sslmode=prefer|require|verify-ca` URLs to `sslmode=verify-full` unless `uselibpqcompat=true` is explicitly set, keeping `pg` v8/v9 TLS guarantees strict and warning-free.
-6. **Notification stub (`src/lib/notifications.ts`):** Logs intended recipients and summaries to server stdout instead of dispatching real email/SMS/push messages (per scope).
-
----
-
-## Out of Scope (Not Built by Design)
-
-- Offline sync / background queues
-- WebSockets / live push updates
-- Real email, SMS, or push delivery (logged via `notifyPermitEvent` stub)
-- File / photo uploads (canvas signatures are small inline PNG data URLs capped at 100 KB)
-- Multi-tenancy, billing, or marketing landing page
+6. **Log-only notification stub (`src/lib/notifications.ts`):** Writes intended recipients and event summaries to server logs until an external email/SMS provider is configured.
 
 ---
 
@@ -165,7 +155,7 @@ All demo users share the password **`demo1234`**:
    - `DATABASE_URL_UNPOOLED` (Neon direct URL)
    - `JWT_SECRET` (random 32+ char secret)
    - `CRON_SECRET` (random secret; Vercel automatically sends it as a Bearer token to `/api/cron/expire`)
-3. Run migrations and seed against the production database once:
+3. Run migrations and seed against the target database once:
    ```bash
    npm run db:migrate
    npm run db:seed
@@ -174,14 +164,15 @@ All demo users share the password **`demo1234`**:
 
 ---
 
-## Known Limits & Next Steps
+## Current Limitations & Roadmap
 
-- **Area Owner scope:** Each `AREA_OWNER` currently maps to one `assignedAreaId`; a join table would support multi-area owners.
-- **No password-reset or user-admin UI:** Demo accounts are managed via `prisma/seed.ts`.
-- **Inline signatures:** Canvas signatures are stored as base64 PNG strings (capped at 100 KB) instead of object storage.
-- **Cron cadence on free tier:** `vercel.json` uses `0 0 * * *` for Vercel Hobby compatibility; real-time expiry is enforced lazily on API/page hits.
-- **Transitive CLI advisories:** `npm audit --omit=dev` flags 4 high advisories (`effect` and `mysql2`) pulled in only by `prisma@7.10.1` CLI internals (this app uses PostgreSQL, not MySQL). Resolving them requires a breaking major jump to Prisma 8, deferred to keep `@prisma/client` and `@prisma/adapter-pg` matched on `7.10.1`.
-- **Future improvements:** External notification provider integration, PDF permit export, Playwright E2E coverage, and multi-area owner assignment.
+- **Area Owner scope:** Each `AREA_OWNER` maps to one `assignedAreaId`; a join table would support multi-area ownership.
+- **No password-reset or user-admin UI:** Demo accounts are managed through `prisma/seed.ts`.
+- **Inline signatures & no file uploads:** Canvas signatures are stored as base64 PNG strings (capped at 100 KB) rather than object storage.
+- **Focused MVP:** Deliberately avoids offline sync, WebSockets, multi-tenancy/billing, and external email/SMS dispatch for now.
+- **Cron cadence on free tier:** `vercel.json` runs once daily (`0 0 * * *`) for Vercel Hobby compatibility; real-time expiry is handled lazily on API/page requests.
+- **Transitive CLI advisories:** `npm audit --omit=dev` flags 4 high advisories (`effect` and `mysql2`) pulled in only by `prisma@7.10.1` CLI internals (this app uses PostgreSQL, not MySQL). Resolving them requires a breaking jump to Prisma 8, deferred to keep `@prisma/client` and `@prisma/adapter-pg` matched on `7.10.1`.
+- **Planned next:** External notification delivery (Resend/Twilio), PDF permit export, Playwright E2E coverage, and multi-area owners.
 
 ---
 
@@ -193,9 +184,3 @@ All demo users share the password **`demo1234`**:
 - `tests/extensions-and-conflicts.test.ts` — extension bounds/caps, SIMOPS overlap/boundary helpers, signature PNG validation.
 - `tests/permit-extensibility.test.ts` — registering a 5th permit type (`EXCAVATION`), duplicate guards, per-field audit diff calculation.
 - `tests/db-url.test.ts` — Postgres `sslmode` normalization rules.
-
----
-
-## AI Usage Disclosure
-
-AI coding assistance (Google Antigravity / Gemini) was used during development to accelerate scaffolding, look up breaking changes in Next.js 16 and Prisma 7, implement boilerplate routes/components, write unit tests, and double-check security/concurrency edge cases. Every migration, permission rule, state-machine invariant, build, and live smoke-test scenario was reviewed and verified locally against Neon PostgreSQL.

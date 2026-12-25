@@ -166,25 +166,25 @@ async function main() {
   const userDefs = [
     {
       name: "Ravi Kumar",
-      email: "requester@opmaint.demo",
+      email: "requester@handback.demo",
       role: Role.REQUESTER,
       assignedAreaId: null,
     },
     {
       name: "Meera Nair",
-      email: "areaowner@opmaint.demo",
+      email: "areaowner@handback.demo",
       role: Role.AREA_OWNER,
       assignedAreaId: boilerBay.id,
     },
     {
       name: "Arjun Menon",
-      email: "safety@opmaint.demo",
+      email: "safety@handback.demo",
       role: Role.SAFETY_OFFICER,
       assignedAreaId: null,
     },
     {
       name: "Priya Sharma",
-      email: "admin@opmaint.demo",
+      email: "admin@handback.demo",
       role: Role.ADMIN,
       assignedAreaId: null,
     },

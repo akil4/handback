@@ -55,7 +55,7 @@ export default function Home() {
             </span>
             <div>
               <h1 className="text-base font-semibold tracking-tight text-slate-900">
-                Opmaint CMMS
+                Handback
               </h1>
               <p className="text-xs text-slate-500">
                 Permit to Work Safety Module
@@ -87,16 +87,25 @@ export default function Home() {
                 Permit to Work Workspace
               </h2>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600">
-                Create and track Hot Work and Confined Space Entry drafts.
-                Approval workflows and the full dashboard arrive next.
+                Manage Hot Work, Confined Space, Working at Height, and LOTO
+                permits with role-scoped approvals, SIMOPS conflict checks,
+                automatic expiry, and verified area handback.
               </p>
             </div>
-            <Link
-              href="/permits/new"
-              className="inline-flex shrink-0 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
-            >
-              New Permit
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/permits"
+                className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+              >
+                Open Dashboard
+              </Link>
+              <Link
+                href="/permits/new"
+                className="inline-flex items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+              >
+                New Permit
+              </Link>
+            </div>
           </div>
 
           <Suspense
