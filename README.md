@@ -2,7 +2,7 @@
 
 A Permit to Work safety workflow module for industrial plant maintenance operations, built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, **Prisma 7**, and **PostgreSQL (Neon)**.
 
-> **Live Demo:** _Add your deployed Vercel URL here after connecting this repo and setting environment variables._
+> **Live Demo:** https://handback-sable.vercel.app
 
 ---
 
