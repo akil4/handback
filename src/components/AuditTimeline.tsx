@@ -56,6 +56,7 @@ function formatTimestamp(date: Date): string {
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
+    timeZone: "Asia/Kolkata",
   }).format(date);
 }
 

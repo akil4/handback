@@ -34,6 +34,7 @@ function formatShortWindow(start: Date, end: Date): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Kolkata",
   });
   return `${fmt.format(start)} — ${fmt.format(end)}`;
 }
@@ -199,17 +200,29 @@ async function PermitsListContent({
       {permits.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
           <p className="text-sm font-medium text-slate-900">
-            No matching permits
+            {rawValues.myApprovals
+              ? session.role === "REQUESTER"
+                ? "Approval queue is for approver roles"
+                : "All caught up"
+              : rawValues.status === "CLOSED"
+                ? "No permits awaiting handback check"
+                : "No matching permits"}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            Adjust or clear your filters, or raise a new permit request.
+            {rawValues.myApprovals
+              ? session.role === "REQUESTER"
+                ? "Requester accounts cannot approve permits. Sign in as an Area Owner, Safety Officer, or Admin to review pending approvals."
+                : "No pending permits currently require your approval in your assigned scope."
+              : rawValues.status === "CLOSED"
+                ? "All closed permits have already been verified by Safety."
+                : "Adjust or clear your filters, or raise a new permit request."}
           </p>
           <div className="mt-4 flex items-center justify-center gap-2">
             <Link
               href="/permits"
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
             >
-              Reset Filters
+              {rawValues.myApprovals ? "View All Permits" : "Reset Filters"}
             </Link>
             <Link
               href="/permits/new"
@@ -227,7 +240,7 @@ async function PermitsListContent({
                 <th className="px-4 py-3">Permit</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Location</th>
-                <th className="px-4 py-3">Window</th>
+                <th className="px-4 py-3">Window (IST)</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
