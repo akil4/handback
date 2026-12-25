@@ -49,6 +49,7 @@ export interface ApprovalQuorumStatus {
   approvedRoles: ApprovalRole[];
   missingRoles: ApprovalRole[];
   hasRejected: boolean;
+  hasDistinctApprovers: boolean;
   isQuorumMet: boolean;
 }
 
@@ -90,6 +91,7 @@ export function getApprovalQuorumStatus(
 ): ApprovalQuorumStatus {
   const hasRejected = approvals.some((entry) => entry.decision === "REJECTED");
   const approvedSet = new Set<ApprovalRole>();
+  const approvedActors = new Set<string>();
 
   for (const entry of approvals) {
     if (
@@ -97,6 +99,7 @@ export function getApprovalQuorumStatus(
       (entry.role === "AREA_OWNER" || entry.role === "SAFETY_OFFICER")
     ) {
       approvedSet.add(entry.role);
+      approvedActors.add(entry.approverId);
     }
   }
 
@@ -106,12 +109,16 @@ export function getApprovalQuorumStatus(
   const missingRoles = REQUIRED_APPROVAL_ROLES.filter(
     (role) => !approvedSet.has(role),
   );
+  const hasDistinctApprovers =
+    approvedActors.size >= REQUIRED_APPROVAL_ROLES.length;
 
   return {
     approvedRoles,
     missingRoles,
     hasRejected,
-    isQuorumMet: !hasRejected && missingRoles.length === 0,
+    hasDistinctApprovers,
+    isQuorumMet:
+      !hasRejected && missingRoles.length === 0 && hasDistinctApprovers,
   };
 }
 
@@ -125,10 +132,17 @@ export function checkAllApproversApproved(
       error: "Cannot activate a permit that has a recorded rejection.",
     };
   }
-  if (!quorum.isQuorumMet) {
+  if (quorum.missingRoles.length > 0) {
     return {
       ok: false,
       error: `Cannot activate permit before all required approvers approve. Missing: ${quorum.missingRoles.join(", ")}.`,
+    };
+  }
+  if (!quorum.hasDistinctApprovers) {
+    return {
+      ok: false,
+      error:
+        "Approval quorum requires two distinct approvers. One person cannot satisfy both required roles.",
     };
   }
   return { ok: true };

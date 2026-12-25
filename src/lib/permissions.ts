@@ -164,11 +164,19 @@ export function canClosePermit(
 export function canVerifyClosure(
   actor: ActorContext,
   permit: PermitAccessContext,
+  closedById?: string | null,
 ): PermissionCheck {
   if (actor.id === permit.requesterId) {
     return {
       ok: false,
       error: "You cannot verify closure of your own permit.",
+    };
+  }
+  if (closedById && actor.id === closedById) {
+    return {
+      ok: false,
+      error:
+        "You cannot verify closure of a permit that you marked complete in Step 1.",
     };
   }
   if (actor.role === "SAFETY_OFFICER" || actor.role === "ADMIN") {

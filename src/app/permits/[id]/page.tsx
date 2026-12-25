@@ -260,9 +260,15 @@ async function PermitDetailContent({
     } else if (!canApproveCheck.ok) {
       helperNotice = canApproveCheck.error;
     }
-  } else if (permit.status === "CLOSED" && session.id === permit.requesterId) {
+  } else if (
+    permit.status === "CLOSED" &&
+    (session.id === permit.requesterId ||
+      (permit.closedBy?.id && session.id === permit.closedBy.id))
+  ) {
     helperNotice =
-      "Self-verification is blocked. A Safety Officer or another Admin must verify closure.";
+      session.id === permit.requesterId
+        ? "Self-verification is blocked. A Safety Officer or another Admin must verify closure."
+        : "You completed Step 1 closure, so a Safety Officer or another Admin must independently verify Step 2.";
   }
 
   const allowedActions: PermitAllowedActions = {
@@ -277,7 +283,8 @@ async function PermitDetailContent({
     canResume: permit.status === "SUSPENDED" && canResumePermit(session).ok,
     canClose: permit.status === "ACTIVE" && canClosePermit(session, access).ok,
     canVerify:
-      permit.status === "CLOSED" && canVerifyClosure(session, access).ok,
+      permit.status === "CLOSED" &&
+      canVerifyClosure(session, access, permit.closedBy?.id ?? null).ok,
     canCancel: !terminal && canCancelPermit(session, access).ok,
     isTerminal: terminal,
     helperNotice,
@@ -347,10 +354,11 @@ async function PermitDetailContent({
         </div>
       </div>
 
-      {permit.status === "ACTIVE" ? (
+      {permit.status === "ACTIVE" || permit.status === "SUSPENDED" ? (
         <PermitExpiryCountdown
           plannedEndIso={permit.plannedEnd.toISOString()}
           variant="banner"
+          permitStatus={permit.status}
         />
       ) : null}
 

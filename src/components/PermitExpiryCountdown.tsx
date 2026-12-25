@@ -33,10 +33,13 @@ function formatRemaining(ms: number, showSeconds: boolean): string {
 export function PermitExpiryCountdown({
   plannedEndIso,
   variant = "compact",
+  permitStatus = "ACTIVE",
 }: {
   plannedEndIso: string;
   variant?: "compact" | "banner";
+  permitStatus?: "ACTIVE" | "SUSPENDED";
 }) {
+  const isSuspended = permitStatus === "SUSPENDED";
   const router = useRouter();
   const refreshedOnExpiry = useRef(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -116,16 +119,22 @@ export function PermitExpiryCountdown({
           >
             {isPastEnd
               ? "Past Planned End"
-              : isExpiringSoon
-                ? "Expiring Soon"
-                : "Validity Active"}
+              : isSuspended
+                ? isExpiringSoon
+                  ? "Suspended · Expiring Soon"
+                  : "Suspended · Window Active"
+                : isExpiringSoon
+                  ? "Expiring Soon"
+                  : "Validity Active"}
           </span>
           <span className="text-xs sm:text-sm">
             {isPastEnd
               ? "Planned validity window has elapsed. Stop work and close or replace this permit."
-              : isExpiringSoon
-                ? "Less than 2 hours remaining before this permit window ends."
-                : "Permit is within its approved validity window."}
+              : isSuspended
+                ? "Work is suspended. This permit will still auto-expire when the planned window ends."
+                : isExpiringSoon
+                  ? "Less than 2 hours remaining before this permit window ends."
+                  : "Permit is within its approved validity window."}
           </span>
         </div>
         <span className="font-mono text-sm font-semibold tabular-nums">

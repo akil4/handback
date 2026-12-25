@@ -173,10 +173,11 @@ async function MobileBadgeContent({
         </dl>
       </section>
 
-      {permit.status === "ACTIVE" ? (
+      {permit.status === "ACTIVE" || permit.status === "SUSPENDED" ? (
         <PermitExpiryCountdown
           plannedEndIso={permit.plannedEnd.toISOString()}
           variant="banner"
+          permitStatus={permit.status}
         />
       ) : null}
 

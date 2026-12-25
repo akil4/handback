@@ -104,7 +104,12 @@ export async function POST(
     }
 
     const updated = await tx.permit.updateMany({
-      where: { id: permit.id, status: "APPROVED" },
+      where: {
+        id: permit.id,
+        status: "APPROVED",
+        plannedStart: { lte: now },
+        plannedEnd: { gt: now },
+      },
       data: {
         status: "ACTIVE",
         activatedAt: now,

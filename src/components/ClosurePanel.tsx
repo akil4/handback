@@ -27,6 +27,7 @@ export function ClosurePanel({
   canClose,
   canVerify,
   isRequester,
+  isCloser = false,
   closedAt,
   closedByName,
   completionNotes,
@@ -43,6 +44,7 @@ export function ClosurePanel({
   canClose: boolean;
   canVerify: boolean;
   isRequester: boolean;
+  isCloser?: boolean;
   closedAt: string | null;
   closedByName: string | null;
   completionNotes: string | null;
@@ -446,7 +448,9 @@ export function ClosurePanel({
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 {isRequester
                   ? "Self-verification is blocked. A Safety Officer or another Admin must inspect and verify closure of your permit."
-                  : "Only a Safety Officer or an Admin can inspect and verify permit closure."}
+                  : isCloser
+                    ? "You marked Step 1 complete, so a Safety Officer or another Admin must independently verify closure."
+                    : "Only a Safety Officer or an Admin can inspect and verify permit closure."}
               </p>
             )}
           </section>

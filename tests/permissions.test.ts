@@ -71,6 +71,15 @@ describe("Self-approval prevention across all roles", () => {
       ).toBe(false);
     }
   });
+
+  it("blocks an admin who closed Step 1 from independently verifying Step 2", () => {
+    expect(
+      canVerifyClosure(admin, boilerPermitByRequester, admin.id).ok,
+    ).toBe(false);
+    expect(
+      canVerifyClosure(safetyOfficer, boilerPermitByRequester, admin.id),
+    ).toEqual({ ok: true });
+  });
 });
 
 describe("Area Owner scoping", () => {

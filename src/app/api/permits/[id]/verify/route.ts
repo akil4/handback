@@ -40,6 +40,7 @@ export async function POST(
       permitNumber: true,
       status: true,
       requesterId: true,
+      closedById: true,
       requester: { select: { email: true } },
       equipment: {
         select: {
@@ -54,10 +55,14 @@ export async function POST(
     return NextResponse.json({ error: "Permit not found." }, { status: 404 });
   }
 
-  const permCheck = canVerifyClosure(session, {
-    requesterId: permit.requesterId,
-    areaId: permit.equipment.areaId,
-  });
+  const permCheck = canVerifyClosure(
+    session,
+    {
+      requesterId: permit.requesterId,
+      areaId: permit.equipment.areaId,
+    },
+    permit.closedById,
+  );
   if (!permCheck.ok) {
     return NextResponse.json({ error: permCheck.error }, { status: 403 });
   }

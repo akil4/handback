@@ -98,7 +98,11 @@ async function ClosureContent({
     areaId: permit.equipment.areaId,
   };
   const closeCheck = canClosePermit(session, access);
-  const verifyCheck = canVerifyClosure(session, access);
+  const verifyCheck = canVerifyClosure(
+    session,
+    access,
+    permit.closedBy?.id ?? null,
+  );
 
   const serializedLogs = permit.workLogs.map((entry) => ({
     ...entry,
@@ -152,6 +156,7 @@ async function ClosureContent({
         canClose={closeCheck.ok}
         canVerify={verifyCheck.ok}
         isRequester={session.id === permit.requesterId}
+        isCloser={Boolean(permit.closedBy?.id && session.id === permit.closedBy.id)}
         closedAt={permit.closedAt ? permit.closedAt.toISOString() : null}
         closedByName={permit.closedBy?.name ?? null}
         completionNotes={permit.completionNotes}

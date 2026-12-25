@@ -57,7 +57,8 @@ export async function POST(
     );
   }
 
-  if (Date.now() >= permit.plannedEnd.getTime()) {
+  const now = new Date();
+  if (now.getTime() >= permit.plannedEnd.getTime()) {
     return NextResponse.json(
       {
         error:
@@ -75,6 +76,7 @@ export async function POST(
         plannedStart: permit.plannedStart,
         plannedEnd: permit.plannedEnd,
         excludePermitId: permit.id,
+        now,
         statuses: ["ACTIVE", "SUSPENDED"],
       },
       tx,
@@ -88,7 +90,11 @@ export async function POST(
     }
 
     const updated = await tx.permit.updateMany({
-      where: { id: permit.id, status: "SUSPENDED" },
+      where: {
+        id: permit.id,
+        status: "SUSPENDED",
+        plannedEnd: { gt: now },
+      },
       data: {
         status: "ACTIVE",
         suspensionReason: null,

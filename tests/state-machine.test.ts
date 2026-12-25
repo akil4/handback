@@ -115,6 +115,17 @@ describe("Approval quorum rules", () => {
     ]);
     expect(res.ok).toBe(false);
   });
+
+  it("blocks a single admin filling both AREA_OWNER and SAFETY_OFFICER slots", () => {
+    const singleActor = [
+      { approverId: "admin-1", role: "AREA_OWNER", decision: "APPROVED" as const },
+      { approverId: "admin-1", role: "SAFETY_OFFICER", decision: "APPROVED" as const },
+    ];
+    const quorum = getApprovalQuorumStatus(singleActor);
+    expect(quorum.hasDistinctApprovers).toBe(false);
+    expect(quorum.isQuorumMet).toBe(false);
+    expect(checkAllApproversApproved(singleActor).ok).toBe(false);
+  });
 });
 
 describe("Activation window checks", () => {
